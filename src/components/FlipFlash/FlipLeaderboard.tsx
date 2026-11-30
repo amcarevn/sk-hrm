@@ -9,7 +9,8 @@ import {
   formatDuration,
 } from '../../services/flipFlash.service';
 
-/** Bảng xếp hạng từng vòng (Tuần 1–4, Chung kết). Admin / HCNS thấy cả kết quả bị loại + nút Loại / Khôi phục. */
+/** Bảng xếp hạng từng vòng (Tuần 1–4, Chung kết). HCNS SK 2026-11-30: không cho loại / xoá kết quả (bỏ nút Loại;
+ *  thời gian hoàn thành sửa trong Django admin). Admin / HCNS vẫn thấy + "Khôi phục" kết quả đã bị loại từ trước. */
 
 interface Props {
   seasonId: number;
@@ -49,17 +50,6 @@ const FlipLeaderboard: React.FC<Props> = ({ seasonId, rounds, initialRound, myCo
     return () => { alive = false; };
   }, [seasonId, round, refreshKey]);
 
-  const disqualify = async (attemptId: number, name: string) => {
-    const reason = window.prompt(`Lý do loại kết quả của ${name}?`);
-    if (!reason?.trim()) return;
-    try {
-      await flipFlashService.disqualify(attemptId, reason.trim());
-      onChanged();
-    } catch (err) {
-      window.alert(flipErrorMessage(err, 'Không loại được kết quả'));
-    }
-  };
-
   const reinstate = async (attemptId: number) => {
     try {
       await flipFlashService.reinstate(attemptId);
@@ -70,6 +60,8 @@ const FlipLeaderboard: React.FC<Props> = ({ seasonId, rounds, initialRound, myCo
   };
 
   const current = rounds.find((r) => r.round_no === round);
+  // Cột thao tác chỉ còn nút "Khôi phục" cho kết quả đã bị loại từ trước → không có thì ẩn cột.
+  const showActions = isManager && !!data?.rows.some((r) => r.status === 'DISQUALIFIED');
   // Vòng đang chạy: người sẽ nhận giải nếu tuần kết thúc lúc này (đã bỏ qua người thắng các tuần trước).
   const leaderAttempt = current?.status === 'ongoing' ? current.leader?.attempt_id : undefined;
 
@@ -115,7 +107,7 @@ const FlipLeaderboard: React.FC<Props> = ({ seasonId, rounds, initialRound, myCo
                 <th className="py-2 pr-2">Nhân sự</th>
                 <th className="py-2 pr-2 text-right">Thời gian</th>
                 <th className="py-2 pr-4 sm:pr-2 text-right">Lượt</th>
-                {isManager && <th className="py-2 pr-4 sm:pr-2" />}
+                {showActions && <th className="py-2 pr-4 sm:pr-2" />}
               </tr>
             </thead>
             <tbody>
@@ -151,12 +143,10 @@ const FlipLeaderboard: React.FC<Props> = ({ seasonId, rounds, initialRound, myCo
                     </td>
                     <td className="py-2 pr-2 text-right font-mono font-semibold tabular-nums text-gray-900">{formatDuration(r.duration_ms)}</td>
                     <td className="py-2 pr-4 sm:pr-2 text-right tabular-nums text-gray-600">{r.moves}</td>
-                    {isManager && (
+                    {showActions && (
                       <td className="py-2 pr-4 sm:pr-2 text-right whitespace-nowrap">
-                        {out ? (
+                        {out && (
                           <button onClick={() => reinstate(r.attempt_id)} className="text-xs font-semibold text-primary-600 hover:underline">Khôi phục</button>
-                        ) : (
-                          <button onClick={() => disqualify(r.attempt_id, r.full_name)} className="text-xs font-semibold text-red-600 hover:underline">Loại</button>
                         )}
                       </td>
                     )}

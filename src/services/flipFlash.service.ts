@@ -166,10 +166,7 @@ export const flipFlashService = {
     return res.data;
   },
 
-  async disqualify(attempt: number, reason: string): Promise<void> {
-    await managementApi.post(`${BASE}/disqualify/`, { attempt, reason });
-  },
-
+  /** Trả lại kết quả đã bị loại từ trước (HCNS SK 2026-11-30: không còn API / nút loại kết quả). */
   async reinstate(attempt: number): Promise<void> {
     await managementApi.post(`${BASE}/reinstate/`, { attempt });
   },
