@@ -559,6 +559,9 @@ const AttendanceView: React.FC = () => {
                 <p className="text-2xl font-bold text-blue-700 mt-1">
                   {stats._summary.total_work_days || 0}
                 </p>
+                {Number(stats._summary.holiday_credit || 0) > 0 && (
+                  <p className="text-[11px] text-blue-600 mt-0.5">Gồm {stats._summary.holiday_credit} công lễ</p>
+                )}
               </div>
               <div className="bg-indigo-50 border border-indigo-100 p-4 rounded-lg">
                 <h3 className="font-medium text-indigo-900 text-xs">Buổi trực</h3>
