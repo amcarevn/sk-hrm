@@ -4,6 +4,7 @@ import type { ShiftRegistration as ShiftRegistrationType } from '../utils/api';
 import type { ShiftRegistrationUploadResult } from '../utils/api/shift-registration.api';
 import { useAuth } from '../contexts/AuthContext';
 import { SelectBox } from '../components/LandingLayout/SelectBox';
+import ConfirmDialog from '../components/ConfirmDialog';
 import {
   CheckCircleIcon,
   XMarkIcon,
@@ -74,6 +75,8 @@ const ShiftApproval: React.FC = () => {
   const [processingId, setProcessingId] = useState<number | null>(null);
   const [bulkProcessingDept, setBulkProcessingDept] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<ShiftRegistrationType | null>(null);
+  // Huỷ đơn ĐÃ DUYỆT (HCNS SK 2026-12-01): xoá đơn — BE chỉ cho HR/Admin (ShiftRegistrationViewSet.perform_destroy).
+  const [cancelTarget, setCancelTarget] = useState<ShiftRegistrationType | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [expandedDepartments, setExpandedDepartments] = useState<string[]>([]);
 
@@ -270,6 +273,20 @@ const ShiftApproval: React.FC = () => {
       await fetchItems();
     } catch (err: any) {
       alert(err?.response?.data?.detail || 'Từ chối thất bại. Vui lòng thử lại.');
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  const handleCancelApproved = async () => {
+    if (!cancelTarget) return;
+    setProcessingId(cancelTarget.id);
+    try {
+      await shiftRegistrationsAPI.remove(cancelTarget.id);
+      setCancelTarget(null);
+      await fetchItems();
+    } catch (err: any) {
+      alert(err?.response?.data?.detail || 'Huỷ đơn thất bại. Vui lòng thử lại.');
     } finally {
       setProcessingId(null);
     }
@@ -530,6 +547,16 @@ const ShiftApproval: React.FC = () => {
                               <p className="text-xs text-red-600 mt-1">Lý do từ chối: {reg.reject_reason}</p>
                             )}
                           </div>
+                          {activeTab === 'APPROVED' && isPrivileged && (
+                            <button
+                              onClick={() => setCancelTarget(reg)}
+                              disabled={processingId === reg.id}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-red-600 border border-red-300 rounded-lg hover:bg-red-50 disabled:opacity-50"
+                            >
+                              <XMarkIcon className="h-4 w-4" />
+                              {processingId === reg.id ? 'Đang huỷ...' : 'Huỷ'}
+                            </button>
+                          )}
                           {activeTab === 'PENDING' && (
                             <div className="flex items-center gap-2">
                               <button
@@ -597,6 +624,24 @@ const ShiftApproval: React.FC = () => {
           })}
         </div>
       )}
+
+      <ConfirmDialog
+        open={!!cancelTarget}
+        variant="danger"
+        title="Huỷ đơn đăng ký ca đã duyệt?"
+        message={
+          cancelTarget
+            ? `Đơn tuần ${fmtRange(cancelTarget.week_start_date, cancelTarget.week_end_date)} của ${
+                cancelTarget.employee_detail?.full_name || `NV #${cancelTarget.employee}`
+              } sẽ bị xoá. Cả tuần quay về chấm công theo ca mặc định (kể cả các ngày đã đăng ký Nghỉ); nhân viên có thể đăng ký lại tuần này.`
+            : ''
+        }
+        confirmLabel="Huỷ đơn"
+        cancelLabel="Đóng"
+        loading={!!cancelTarget && processingId === cancelTarget.id}
+        onConfirm={handleCancelApproved}
+        onClose={() => setCancelTarget(null)}
+      />
 
       {/* Export modal */}
       {exportOpen && (
