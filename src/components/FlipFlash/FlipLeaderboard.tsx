@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { TrophyIcon } from '@heroicons/react/24/solid';
 import {
   type FlipRound,
@@ -8,6 +8,7 @@ import {
   formatRange,
   formatDuration,
 } from '../../services/flipFlash.service';
+import Pagination from '../Pagination';
 
 /** Bảng xếp hạng từng vòng (Tuần 1–4, Chung kết). HCNS SK 2026-11-30: không cho loại / xoá kết quả (bỏ nút Loại;
  *  thời gian hoàn thành sửa trong Django admin). Admin / HCNS vẫn thấy + "Khôi phục" kết quả đã bị loại từ trước. */
@@ -22,6 +23,9 @@ interface Props {
   onChanged: () => void;
 }
 
+/** Số dòng mỗi trang. BE trả cả bảng trong 1 lần gọi → phân trang ngay ở FE (2026-12-01). */
+const PAGE_SIZE = 20;
+
 const medal = (rank: number | null) => (rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : null);
 
 const FlipLeaderboard: React.FC<Props> = ({ seasonId, rounds, initialRound, myCode, isManager, refreshKey, onChanged }) => {
@@ -29,8 +33,12 @@ const FlipLeaderboard: React.FC<Props> = ({ seasonId, rounds, initialRound, myCo
   const [data, setData] = useState<Leaderboard | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const sectionRef = useRef<HTMLElement>(null);
 
   useEffect(() => setRound(initialRound), [initialRound, seasonId]);
+  // Đổi vòng / mùa → về trang 1. Tải lại cùng vòng (refreshKey) thì giữ trang đang xem.
+  useEffect(() => setPage(1), [round, seasonId]);
 
   useEffect(() => {
     let alive = true;
@@ -59,6 +67,20 @@ const FlipLeaderboard: React.FC<Props> = ({ seasonId, rounds, initialRound, myCo
     }
   };
 
+  const rows = data?.rows ?? [];
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageRows = rows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const myIndex = myCode ? rows.findIndex((r) => r.employee_code === myCode) : -1;
+  const myPage = myIndex >= 0 ? Math.floor(myIndex / PAGE_SIZE) + 1 : null;
+
+  const goToPage = (p: number) => {
+    setPage(Math.min(Math.max(1, p), totalPages));
+    // Bấm chuyển trang ở cuối bảng → đưa đầu bảng xếp hạng về trong màn hình.
+    const el = sectionRef.current;
+    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+
   const current = rounds.find((r) => r.round_no === round);
   // Cột thao tác chỉ còn nút "Khôi phục" cho kết quả đã bị loại từ trước → không có thì ẩn cột.
   const showActions = isManager && !!data?.rows.some((r) => r.status === 'DISQUALIFIED');
@@ -66,7 +88,7 @@ const FlipLeaderboard: React.FC<Props> = ({ seasonId, rounds, initialRound, myCo
   const leaderAttempt = current?.status === 'ongoing' ? current.leader?.attempt_id : undefined;
 
   return (
-    <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 space-y-3">
+    <section ref={sectionRef} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 space-y-3 scroll-mt-4">
       <div className="flex items-center gap-2">
         <TrophyIcon className="h-5 w-5 text-amber-500" />
         <h2 className="text-base font-bold text-gray-900">Bảng xếp hạng</h2>
@@ -98,6 +120,12 @@ const FlipLeaderboard: React.FC<Props> = ({ seasonId, rounds, initialRound, myCo
         <p className="text-sm text-gray-500 py-6 text-center">Chưa có ai hoàn thành vòng này.</p>
       )}
 
+      {myPage !== null && myPage !== safePage && (
+        <button onClick={() => goToPage(myPage)} className="text-xs font-semibold text-primary-600 hover:underline">
+          Xem vị trí của bạn (trang {myPage})
+        </button>
+      )}
+
       {data && data.rows.length > 0 && (
         <div className="overflow-x-auto -mx-4 sm:mx-0">
           <table className="min-w-full text-sm">
@@ -111,7 +139,7 @@ const FlipLeaderboard: React.FC<Props> = ({ seasonId, rounds, initialRound, myCo
               </tr>
             </thead>
             <tbody>
-              {data.rows.map((r) => {
+              {pageRows.map((r) => {
                 const mine = !!myCode && r.employee_code === myCode;
                 const out = r.status === 'DISQUALIFIED';
                 return (
@@ -157,6 +185,9 @@ const FlipLeaderboard: React.FC<Props> = ({ seasonId, rounds, initialRound, myCo
           </table>
         </div>
       )}
+
+      <Pagination currentPage={safePage} totalPages={totalPages} totalItems={rows.length}
+        itemsPerPage={PAGE_SIZE} onPageChange={goToPage} showItemsPerPage={false} className="pt-1" />
     </section>
   );
 };
