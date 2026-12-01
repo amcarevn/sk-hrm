@@ -788,7 +788,10 @@ const AttendanceManagement: React.FC = () => {
   // ===================== END STEP-BASED FORM STATE =====================
   /* Removed calendarData state */
   const [calendarSummary, setCalendarSummary] = useState<{
-    total_work_days: number;
+    total_work_days: number; // đã gồm công lễ
+    holiday_credit?: number;
+    holiday_days?: number;
+    work_days_excluding_holiday?: number;
     full_days: number;
     violation_count: number;
     late_or_early_days: number;
@@ -2086,6 +2089,12 @@ const AttendanceManagement: React.FC = () => {
               </span>
               <span className="text-sm text-gray-500">ngày</span>
             </div>
+            {/* BE đã cộng công lễ vào total_work_days (giống "Tổng công" ở Chốt công) */}
+            {Number(calendarSummary?.holiday_credit || 0) > 0 && (
+              <p className="mt-1 text-xs font-medium text-primary-600">
+                Gồm {calendarSummary?.holiday_credit} công lễ
+              </p>
+            )}
           </div>
 
           <div className="group bg-white p-4 rounded-2xl shadow-sm border border-emerald-100 hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden">

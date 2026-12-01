@@ -87,7 +87,10 @@ export interface CalendarViewData {
     full_name: string;
   };
   summary: {
-    total_work_days: number;
+    total_work_days: number; // đã gồm công lễ (= "Tổng công" ở Chốt công)
+    holiday_credit?: number;
+    holiday_days?: number;
+    work_days_excluding_holiday?: number;
     full_days: number;
     half_days: number;
     late_or_early_days: number;
