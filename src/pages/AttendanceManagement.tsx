@@ -3563,6 +3563,10 @@ const AttendanceManagement: React.FC = () => {
                                   // 1. Ẩn Vào/Ra trực nếu đã có đơn Online
                                   if (r.id === 'off_duty' && hasOnline) return false;
 
+                                  // Đổi ca chỉ cho ngày đã có ca làm đăng ký & được duyệt (từ 07/12/2026) — backend
+                                  // quyết định qua shift_change_allowed của từng ngày (hrm/shift_change_policy.py).
+                                  if (r.id === 'shift_change' && selectedDayData?.shift_change_allowed === false) return false;
+
                                   // Tăng ca: nhân sự được tạo NHIỀU đơn tăng ca trong cùng 1 ngày (vd
                                   // khung giờ trưa + khung giờ tối) — BE cộng dồn giờ cho từng đơn,
                                   // không giới hạn 1 đơn/ngày như các loại đăng ký khác bên dưới. Không
@@ -3700,6 +3704,9 @@ const AttendanceManagement: React.FC = () => {
                             });
                             })()}
                           </div>
+                          {selectedContext === 'registration' && selectedDayData?.shift_change_allowed === false && selectedDayData?.shift_change_block_reason && (
+                            <p className="mt-3 text-xs text-gray-500">{selectedDayData.shift_change_block_reason}</p>
+                          )}
                         </div>
                       )}
 
