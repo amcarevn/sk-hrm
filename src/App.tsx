@@ -1,5 +1,6 @@
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
+import { SALARY_ADVANCE_PAGE_ENABLED } from './config/features';
 import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/Layout/Layout';
 import LandingPage from './pages/LandingPage';
@@ -700,11 +701,16 @@ function App() {
           <Route
             path="/dashboard/salary-advance"
             element={
-              <ProtectedRoute>
-                <Layout>
-                  <SalaryAdvance />
-                </Layout>
-              </ProtectedRoute>
+              // Đang tạm ẩn (config/features.ts) — vào thẳng đường dẫn / link cũ thì về Trang chủ.
+              SALARY_ADVANCE_PAGE_ENABLED ? (
+                <ProtectedRoute>
+                  <Layout>
+                    <SalaryAdvance />
+                  </Layout>
+                </ProtectedRoute>
+              ) : (
+                <Navigate to="/home" replace />
+              )
             }
           />
           <Route

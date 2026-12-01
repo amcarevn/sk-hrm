@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { SALARY_ADVANCE_PAGE_ENABLED } from '../../config/features';
 import {
   Cog6ToothIcon,
   PuzzlePieceIcon,
@@ -329,12 +330,13 @@ const navigationItems: NavigationItem[] = [
     ],
   },
 
-  // --- Tạm ứng lương (top-level) ---
+  // --- Tạm ứng lương (top-level) — đang tạm ẩn, xem config/features.ts ---
   {
     name: 'Tạm ứng lương',
     href: '/dashboard/salary-advance',
     icon: CurrencyDollarIcon,
     roles: ['ADMIN', 'USER', 'CUSTOMER', 'STAFF', 'HR'],
+    hidden: !SALARY_ADVANCE_PAGE_ENABLED,
   },
 
   // --- Đơn từ & Phê duyệt ---
