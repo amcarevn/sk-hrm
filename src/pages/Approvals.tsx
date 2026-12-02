@@ -2214,10 +2214,16 @@ const Approvals: React.FC = () => {
         byEmp.get(empId)!.push(item);
       });
 
+      // Số đã dùng do backend tính: đơn nghỉ phép đọc leave_used (số NGÀY phép đã duyệt
+      // trong tháng, nửa ngày = 0.5 — đúng con số backend dùng để chặn vượt hạn mức).
+      // KHÔNG đọc quota_used cho nghỉ phép: đơn nghỉ phép cũng là event giải trình nên
+      // backend gắn kèm quota_used = số lần GIẢI TRÌNH (đi muộn/về sớm/quên chấm công)
+      // đã duyệt → trước đây hiện nhầm kiểu "Nghỉ phép tháng 2/1".
+      const usedField = type === 'LEAVE' ? 'leave_used' : 'quota_used';
       byEmp.forEach((items, empId) => {
-        const itemWithQuota = items.find((i: any) => i.quota_used !== undefined);
+        const itemWithQuota = items.find((i: any) => i[usedField] !== undefined && i[usedField] !== null);
         const value = itemWithQuota
-          ? itemWithQuota.quota_used
+          ? Number(itemWithQuota[usedField])
           : items.filter((i: any) => i.status === 'APPROVED' || i.hr_approved === true).length;
 
         if (!map.has(empId)) map.set(empId, {});
@@ -3109,6 +3115,11 @@ const Approvals: React.FC = () => {
                                                             );
                                                           })()
                                                         )}
+                                                        {item.evidence_files?.length > 0 && (
+                                                          <span className="text-xs font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100 w-fit">
+                                                            {item.evidence_files.length} ảnh bằng chứng
+                                                          </span>
+                                                        )}
                                                       </div>
                                                     </td>
                                                     <td className="px-6 py-4 whitespace-nowrap">{getStatusBadge(item)}</td>
@@ -3237,6 +3248,11 @@ const Approvals: React.FC = () => {
                                                     {['INCOMPLETE_ATTENDANCE', 'MACHINE_ERROR'].includes(item.explanation_type) && (item.actual_check_in || item.forgot_checkin_time) && <span className="px-2 py-0.5 bg-gray-50 text-gray-600 text-[11px] font-medium rounded border border-gray-200">Vào {(item.actual_check_in || item.forgot_checkin_time)?.substring(0, 5)}</span>}
                                                     {['INCOMPLETE_ATTENDANCE', 'MACHINE_ERROR'].includes(item.explanation_type) && (item.actual_check_out || item.forgot_checkout_time) && <span className="px-2 py-0.5 bg-gray-50 text-gray-600 text-[11px] font-medium rounded border border-gray-200">Ra {(item.actual_check_out || item.forgot_checkout_time)?.substring(0, 5)}</span>}
                                                     {item.penalty_amount > 0 && <span className="px-2 py-0.5 bg-rose-500 text-white text-[11px] font-semibold rounded">-{item.penalty_amount.toLocaleString('vi-VN')}</span>}
+                                                  </div>
+                                                )}
+                                                {item.evidence_files?.length > 0 && (
+                                                  <div className="mt-2">
+                                                    <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 text-[11px] font-medium rounded border border-emerald-100">{item.evidence_files.length} ảnh bằng chứng</span>
                                                   </div>
                                                 )}
 
@@ -4028,6 +4044,29 @@ const Approvals: React.FC = () => {
                                         }
                                         return null;
                                       })()}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {/* Ảnh bằng chứng (Quên chấm công / Lỗi MCC) — bấm để xem ảnh gốc */}
+                                {selectedExplanation.evidence_files?.length > 0 && (
+                                  <div className="mt-4 p-4 rounded-lg bg-emerald-50/50 border border-emerald-100 shadow-sm">
+                                    <span className="text-sm font-semibold text-emerald-800 uppercase tracking-widest block mb-3">
+                                      Ảnh bằng chứng ({selectedExplanation.evidence_files.length})
+                                    </span>
+                                    <div className="flex flex-wrap gap-3">
+                                      {selectedExplanation.evidence_files.map((f: { name: string; url: string }, idx: number) => (
+                                        <a
+                                          key={`${f.url}-${idx}`}
+                                          href={f.url}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="block w-28 h-28 rounded-lg overflow-hidden border-2 border-white shadow hover:ring-2 hover:ring-emerald-400"
+                                          title={f.name}
+                                        >
+                                          <img src={f.url} alt={f.name} className="w-full h-full object-cover" />
+                                        </a>
+                                      ))}
                                     </div>
                                   </div>
                                 )}
