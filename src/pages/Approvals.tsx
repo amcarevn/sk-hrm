@@ -2214,10 +2214,16 @@ const Approvals: React.FC = () => {
         byEmp.get(empId)!.push(item);
       });
 
+      // Số đã dùng do backend tính: đơn nghỉ phép đọc leave_used (số NGÀY phép đã duyệt
+      // trong tháng, nửa ngày = 0.5 — đúng con số backend dùng để chặn vượt hạn mức).
+      // KHÔNG đọc quota_used cho nghỉ phép: đơn nghỉ phép cũng là event giải trình nên
+      // backend gắn kèm quota_used = số lần GIẢI TRÌNH (đi muộn/về sớm/quên chấm công)
+      // đã duyệt → trước đây hiện nhầm kiểu "Nghỉ phép tháng 2/1".
+      const usedField = type === 'LEAVE' ? 'leave_used' : 'quota_used';
       byEmp.forEach((items, empId) => {
-        const itemWithQuota = items.find((i: any) => i.quota_used !== undefined);
+        const itemWithQuota = items.find((i: any) => i[usedField] !== undefined && i[usedField] !== null);
         const value = itemWithQuota
-          ? itemWithQuota.quota_used
+          ? Number(itemWithQuota[usedField])
           : items.filter((i: any) => i.status === 'APPROVED' || i.hr_approved === true).length;
 
         if (!map.has(empId)) map.set(empId, {});
