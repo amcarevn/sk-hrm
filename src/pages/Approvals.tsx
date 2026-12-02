@@ -2195,6 +2195,28 @@ const Approvals: React.FC = () => {
   // tính MỘT LẦN cho toàn bộ nhân sự thay vì filter() lại 4 mảng đầy đủ của
   // cả tháng cho MỖI nhân sự hiển thị (đây là điểm gây giật nặng nhất khi số
   // đơn trong tháng lớn: O(số nhân sự × 4 loại × tổng số đơn) mỗi lần render).
+  // Mọi đơn mang thông tin hạn mức (giải trình / nghỉ phép / online) theo từng nhân sự — để thẻ
+  // nhân sự lấy được mức tối đa + rổ giải trình kể cả khi thẻ đó chỉ chứa đơn khác loại (vd đơn
+  // online nằm ở khu "Cần bạn duyệt", còn đơn nghỉ phép ở khu khác). Tính 1 lần cho cả trang.
+  const employeeQuotaItemsMap = useMemo(() => {
+    const map = new Map<any, any[]>();
+    [
+      ...attendanceExplanations, ...approvedExplanations, ...rejectedExplanations,
+      ...pendingLeaveRequests, ...approvedLeaveRequests,
+      ...pendingOnlineWorkRequests, ...approvedOnlineWorkRequests, ...rejectedOnlineWorkRequests,
+    ].forEach((item: any) => {
+      const empId = item.employee_id || (typeof item.employee === 'object' ? item.employee?.id : item.employee);
+      if (empId === undefined || empId === null) return;
+      if (!map.has(empId)) map.set(empId, []);
+      map.get(empId)!.push(item);
+    });
+    return map;
+  }, [
+    attendanceExplanations, approvedExplanations, rejectedExplanations,
+    pendingLeaveRequests, approvedLeaveRequests,
+    pendingOnlineWorkRequests, approvedOnlineWorkRequests, rejectedOnlineWorkRequests,
+  ]);
+
   const employeeQuotaMap = useMemo(() => {
     const TYPE_SOURCES: Record<string, any[]> = {
       EXPLANATION: [...attendanceExplanations, ...approvedExplanations, ...rejectedExplanations],
@@ -2219,7 +2241,8 @@ const Approvals: React.FC = () => {
       // KHÔNG đọc quota_used cho nghỉ phép: đơn nghỉ phép cũng là event giải trình nên
       // backend gắn kèm quota_used = số lần GIẢI TRÌNH (đi muộn/về sớm/quên chấm công)
       // đã duyệt → trước đây hiện nhầm kiểu "Nghỉ phép tháng 2/1".
-      const usedField = type === 'LEAVE' ? 'leave_used' : 'quota_used';
+      // Online: online_work_used (số ngày backend tính) — không tự đếm đơn đã duyệt đang có trên màn hình.
+      const usedField = type === 'LEAVE' ? 'leave_used' : type === 'ONLINE_WORK' ? 'online_work_used' : 'quota_used';
       byEmp.forEach((items, empId) => {
         const itemWithQuota = items.find((i: any) => i[usedField] !== undefined && i[usedField] !== null);
         const value = itemWithQuota
@@ -2992,10 +3015,12 @@ const Approvals: React.FC = () => {
                                             // giải trình theo đúng các rổ backend trả (explanation_quota_groups —
                                             // NV thường mỗi loại 1 rổ; Trưởng phòng Đi muộn/Về sớm gộp + Quên chấm
                                             // công riêng); nghỉ phép / online theo max_*_quota của đơn.
+                                            // Ưu tiên đơn trong thẻ; thẻ thiếu (chỉ có đơn khác loại) thì lấy từ mọi đơn của NV.
+                                            const quotaPool = [...items, ...(employeeQuotaItemsMap.get(empId) || [])];
                                             const quotaGroups: Array<{ key: string; label: string; used: number; max: number; unlimited?: boolean }> =
-                                              items.find((i: any) => Array.isArray(i.explanation_quota_groups))?.explanation_quota_groups || [];
+                                              quotaPool.find((i: any) => Array.isArray(i.explanation_quota_groups))?.explanation_quota_groups || [];
                                             const maxOf = (field: string): number | null => {
-                                              const v = items.find((i: any) => i[field] !== undefined && i[field] !== null)?.[field];
+                                              const v = quotaPool.find((i: any) => i[field] !== undefined && i[field] !== null)?.[field];
                                               return v === undefined ? null : Number(v);
                                             };
                                             const quotas = [
