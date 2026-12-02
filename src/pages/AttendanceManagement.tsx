@@ -7,6 +7,7 @@ import {
   AttendanceRecord,
   AttendanceEvent,
 } from '../services/attendance.service';
+import type { ExplanationEvidenceConfig } from '../services/attendance.service';
 
 import {
   XMarkIcon,
@@ -37,6 +38,16 @@ import { Employee, employeesAPI, companyConfigAPI } from '@/utils/api';
 import { shiftNote, shiftOptionLabel } from '@/utils/shiftLabel';
 import { SelectBox } from '../components/LandingLayout/SelectBox';
 import TeamAttendance from './TeamAttendance';
+
+// Lý do (chip) → loại giải trình gửi backend.
+const EXPLANATION_TYPE_BY_REASON: Record<string, string> = {
+  late_minutes: 'LATE',
+  early_leave_minutes: 'EARLY_LEAVE',
+  incomplete_attendance: 'INCOMPLETE_ATTENDANCE',
+  machine_error: 'MACHINE_ERROR',
+  business_trip: 'BUSINESS_TRIP',
+  first_day: 'FIRST_DAY',
+};
 
 const AttendanceManagement: React.FC = () => {
   const { user } = useAuth();
@@ -375,6 +386,11 @@ const AttendanceManagement: React.FC = () => {
   const [forgotPunchType, setForgotPunchType] = useState<'checkin' | 'checkout' | 'both'>('checkin');
   const [forgotCheckinTime, setForgotCheckinTime] = useState<string | null>(null);
   const [forgotCheckoutTime, setForgotCheckoutTime] = useState<string | null>(null);
+
+  // Ảnh bằng chứng (Quên chấm công / Lỗi MCC) — loại nào bắt buộc, số ảnh, dung lượng đọc từ backend.
+  const [evidenceConfig, setEvidenceConfig] = useState<ExplanationEvidenceConfig | null>(null);
+  const [evidenceFiles, setEvidenceFiles] = useState<File[]>([]);
+  const [evidencePreviews, setEvidencePreviews] = useState<string[]>([]);
 
   // Confirmation modal state
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -735,6 +751,34 @@ const AttendanceManagement: React.FC = () => {
     }
   };
 
+  const evidenceRequired =
+    selectedContext === 'explanation' &&
+    !!evidenceConfig &&
+    evidenceConfig.required_types.includes(EXPLANATION_TYPE_BY_REASON[selectedReason as string] || '');
+
+  const addEvidenceFiles = (picked: FileList | null) => {
+    if (!picked || !evidenceConfig) return;
+    const maxBytes = evidenceConfig.max_file_size_mb * 1024 * 1024;
+    const next = [...evidenceFiles];
+    for (const file of Array.from(picked)) {
+      const ext = (file.name.split('.').pop() || '').toLowerCase();
+      if (!evidenceConfig.allowed_extensions.includes(ext)) {
+        showNotify('error', 'Không phải ảnh', `"${file.name}" không phải ảnh (chỉ nhận ${evidenceConfig.allowed_extensions.join(', ')}).`);
+        continue;
+      }
+      if (file.size > maxBytes) {
+        showNotify('error', 'Ảnh quá lớn', `"${file.name}" vượt quá ${evidenceConfig.max_file_size_mb}MB.`);
+        continue;
+      }
+      if (next.length >= evidenceConfig.max_files) {
+        showNotify('error', 'Quá số ảnh', `Chỉ được đính kèm tối đa ${evidenceConfig.max_files} ảnh.`);
+        break;
+      }
+      next.push(file);
+    }
+    setEvidenceFiles(next);
+  };
+
   // Reset form when modal closes
   const resetSupplementaryForm = () => {
     setCurrentStep(1);
@@ -754,6 +798,7 @@ const AttendanceManagement: React.FC = () => {
     setForgotCheckoutTime(null);
     setShiftChangeTargetShiftId('');
     setShiftChangeOptions([]);
+    setEvidenceFiles([]);
   };
 
   // Icon render helper
@@ -815,7 +860,17 @@ const AttendanceManagement: React.FC = () => {
   // Effect 1: Fetch employee only on mount
   useEffect(() => {
     fetchCurrentEmployee();
+    attendanceService.getExplanationEvidenceConfig()
+      .then(setEvidenceConfig)
+      .catch(() => setEvidenceConfig(null)); // không tải được: backend vẫn tự chặn khi gửi
   }, []);
+
+  // Link xem trước ảnh bằng chứng — thu hồi khi đổi ảnh để không rò bộ nhớ.
+  useEffect(() => {
+    const urls = evidenceFiles.map((f) => URL.createObjectURL(f));
+    setEvidencePreviews(urls);
+    return () => urls.forEach((u) => URL.revokeObjectURL(u));
+  }, [evidenceFiles]);
 
   // Effect 2: Fetch all data when employee or date changes
   useEffect(() => {
@@ -1596,14 +1651,7 @@ const AttendanceManagement: React.FC = () => {
         }
       } else {
         // Giải trình (LATE, EARLY_LEAVE, INCOMPLETE_ATTENDANCE, BUSINESS_TRIP, FIRST_DAY)
-        const explanationTypeMap: Record<string, string> = {
-          late_minutes: 'LATE',
-          early_leave_minutes: 'EARLY_LEAVE',
-          incomplete_attendance: 'INCOMPLETE_ATTENDANCE',
-          machine_error: 'MACHINE_ERROR',
-          business_trip: 'BUSINESS_TRIP',
-          first_day: 'FIRST_DAY',
-        };
+        const explanationTypeMap = EXPLANATION_TYPE_BY_REASON;
         let explanationType = explanationTypeMap[selectedReason as string] || 'LATE';
 
         // Đảm bảo đơn nghỉ phép tháng có type là LEAVE
@@ -1630,6 +1678,15 @@ const AttendanceManagement: React.FC = () => {
         // Ngày đầu đi làm: backend tính 1 công (FULL_DAY) hoặc 0.5 công (HALF_DAY)
         if (explanationType === 'FIRST_DAY' && firstDayShift) {
           explanationData.work_portion = firstDayShift === 'half_day' ? 'HALF_DAY' : 'FULL_DAY';
+        }
+
+        if (evidenceRequired) {
+          if (evidenceFiles.length === 0) {
+            showNotify('error', 'Thiếu ảnh bằng chứng', evidenceConfig?.required_message || 'Vui lòng đính kèm ảnh bằng chứng.');
+            setIsSubmitting(false);
+            return;
+          }
+          explanationData.evidence_files = evidenceFiles;
         }
 
         if (explanationType === 'INCOMPLETE_ATTENDANCE' || explanationType === 'MACHINE_ERROR') {
@@ -4962,6 +5019,48 @@ const AttendanceManagement: React.FC = () => {
                         </div>
                       )}
 
+                    {/* === Ảnh bằng chứng (Quên chấm công / Lỗi MCC) — QLCS yêu cầu, quy định từ backend === */}
+                    {evidenceRequired && evidenceConfig && (
+                      <div className="space-y-3 mb-6 animate-fadeIn">
+                        <div>
+                          <span className="block text-sm font-semibold text-gray-700 uppercase tracking-wide">
+                            Ảnh bằng chứng (bắt buộc)
+                          </span>
+                          <p className="mt-1 text-xs text-gray-500">
+                            Ảnh chụp màn hình máy chấm công, tin nhắn báo QLCS... Tối đa {evidenceConfig.max_files} ảnh, mỗi ảnh không quá {evidenceConfig.max_file_size_mb}MB.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-3">
+                          {evidencePreviews.map((url, idx) => (
+                            <div key={url} className="relative w-24 h-24 rounded-xl overflow-hidden border-2 border-gray-200 bg-gray-50">
+                              <img src={url} alt={evidenceFiles[idx]?.name || 'Ảnh bằng chứng'} className="w-full h-full object-cover" />
+                              <button
+                                type="button"
+                                onClick={() => setEvidenceFiles(evidenceFiles.filter((_, i) => i !== idx))}
+                                className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80"
+                                aria-label="Bỏ ảnh này"
+                              >
+                                <XMarkIcon className="w-4 h-4" />
+                              </button>
+                            </div>
+                          ))}
+                          {evidenceFiles.length < evidenceConfig.max_files && (
+                            <label className="w-24 h-24 rounded-xl border-2 border-dashed border-violet-300 bg-violet-50/50 text-violet-600 flex flex-col items-center justify-center cursor-pointer hover:bg-violet-50 text-xs font-semibold text-center px-1">
+                              <span className="text-2xl leading-none">+</span>
+                              Thêm ảnh
+                              <input
+                                type="file"
+                                accept={evidenceConfig.accept}
+                                multiple
+                                className="hidden"
+                                onChange={(e) => { addEvidenceFiles(e.target.files); e.target.value = ''; }}
+                              />
+                            </label>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
                     {/* Placeholder when no context selected */}
                     {!selectedContext && (
                       <div className="text-center py-8 text-gray-400">
@@ -5000,14 +5099,16 @@ const AttendanceManagement: React.FC = () => {
                         selectedContext === 'online_work') &&
                         !selectedReason) ||
                       !isRegistrationTimeValid() ||
-                      (!formNote?.trim() && selectedReason !== 'incomplete_attendance' && selectedContext !== 'monthly_leave' && selectedReason !== 'off_duty')
+                      (!formNote?.trim() && selectedReason !== 'incomplete_attendance' && selectedContext !== 'monthly_leave' && selectedReason !== 'off_duty') ||
+                      (evidenceRequired && evidenceFiles.length === 0)
                     }
                     className={`w-full sm:w-auto inline-flex items-center justify-center px-6 py-3 rounded-xl border border-transparent shadow-lg text-base font-semibold transition-all duration-200 ${isSubmitting
                       ? 'bg-violet-400 text-white cursor-wait'
                       : (selectedContext &&
                         selectedReason) &&
                         isRegistrationTimeValid() &&
-                        (formNote?.trim() || selectedReason === 'incomplete_attendance' || selectedContext === 'monthly_leave' || selectedReason === 'off_duty')
+                        (formNote?.trim() || selectedReason === 'incomplete_attendance' || selectedContext === 'monthly_leave' || selectedReason === 'off_duty') &&
+                        !(evidenceRequired && evidenceFiles.length === 0)
                         ? 'text-white bg-gradient-to-r from-violet-600 to-violet-700 hover:from-violet-700 hover:to-violet-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-violet-500 transform hover:scale-[1.02]'
                         : 'text-gray-400 bg-gray-200 cursor-not-allowed'
                       }`}
@@ -5260,6 +5361,14 @@ const AttendanceManagement: React.FC = () => {
                           </div>
                         </div>
                       )}
+
+                    {/* Row: Ảnh bằng chứng */}
+                    {evidenceRequired && evidenceFiles.length > 0 && (
+                      <div className="flex justify-between items-center">
+                        <span className="text-[10px] uppercase font-bold tracking-wider text-gray-500">Ảnh bằng chứng</span>
+                        <span className="text-sm font-bold text-gray-900">{evidenceFiles.length} ảnh</span>
+                      </div>
+                    )}
 
                     {/* Row: Date */}
                     <div className="flex justify-between items-center">

@@ -3,6 +3,24 @@ import { managementApi } from '../utils/api';
 let attendanceStatsPromises: Record<string, Promise<AttendanceStats>> = {};
 let calendarViewPromises: Record<string, Promise<CalendarViewData>> = {};
 
+/** Quy định ảnh bằng chứng đơn giải trình (GET /attendance-explanations/evidence_config/). */
+export interface ExplanationEvidenceConfig {
+  required_types: string[];
+  max_files: number;
+  max_file_size_mb: number;
+  allowed_extensions: string[];
+  accept: string;
+  field: string;
+  required_message: string;
+}
+
+/** Ảnh bằng chứng đã đính kèm trong đơn (link xem do backend tạo, có hạn dùng). */
+export interface ExplanationEvidenceFile {
+  name: string;
+  size: number;
+  url: string;
+}
+
 export interface AttendanceEvent {
   id: number;
   event_type: string;
@@ -710,6 +728,15 @@ class AttendanceService {
 
 
   /**
+   * Quy định ảnh bằng chứng của đơn giải trình (loại nào bắt buộc, số ảnh, dung lượng) —
+   * nguồn duy nhất ở backend (hrm/explanation_evidence.py).
+   */
+  async getExplanationEvidenceConfig(): Promise<ExplanationEvidenceConfig> {
+    const response = await managementApi.get('/api-hrm/attendance-explanations/evidence_config/');
+    return response.data;
+  }
+
+  /**
    * Tạo giải trình chấm công (Đơn bổ sung công)
    */
   async createAttendanceExplanation(data: {
@@ -719,6 +746,8 @@ class AttendanceService {
     expected_status: string;
     reason: string;
     evidence?: File;
+    // Ảnh bằng chứng (Quên chấm công / Lỗi MCC) — quy định đọc từ getExplanationEvidenceConfig().
+    evidence_files?: File[];
     actual_check_in?: string;
     actual_check_out?: string;
     expected_check_in?: string;
@@ -760,6 +789,7 @@ class AttendanceService {
       if (data.evidence) {
         formData.append('evidence', data.evidence);
       }
+      (data.evidence_files || []).forEach((file) => formData.append('evidence_files', file));
 
       // Add penalty and minute fields if they exist in data (passed as any/extended)
       const extendedData = data as any;
