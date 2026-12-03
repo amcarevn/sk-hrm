@@ -48,7 +48,8 @@ export interface OnlineWorkQuotaOverride {
   employee: number | null;
   position: number | null;
   department: number | null;
-  max_online_days: 0 | 1 | 2;
+  /** Số ngày online tối đa/tháng — giá trị lấy từ getOnlineWorkQuotaChoices() (có mức "Không giới hạn"). */
+  max_online_days: number;
   max_online_days_display: string;
   employee_detail: OvertimeExclusionEntityDetail | null;
   position_detail: OvertimeExclusionEntityDetail | null;
@@ -67,7 +68,7 @@ export async function createOnlineWorkQuotaOverride(data: {
   employee?: number | null;
   position?: number | null;
   department?: number | null;
-  max_online_days: 0 | 1 | 2;
+  max_online_days: number;
 }): Promise<OnlineWorkQuotaOverride> {
   const response = await managementApi.post('/api-hrm/online-work-quota-overrides/', data);
   return response.data;
@@ -75,9 +76,22 @@ export async function createOnlineWorkQuotaOverride(data: {
 
 export async function updateOnlineWorkQuotaOverride(
   id: number,
-  data: { max_online_days: 0 | 1 | 2 }
+  data: { max_online_days: number }
 ): Promise<OnlineWorkQuotaOverride> {
   const response = await managementApi.patch(`/api-hrm/online-work-quota-overrides/${id}/`, data);
+  return response.data;
+}
+
+export interface OnlineWorkQuotaChoice {
+  value: number;
+  label: string;
+  /** Mức "Không giới hạn" (backend: UNLIMITED_ONLINE_DAYS). */
+  unlimited: boolean;
+}
+
+/** Các mức hạn mức chọn được — backend là nguồn duy nhất (0 / 1 / 2 / Không giới hạn). */
+export async function getOnlineWorkQuotaChoices(): Promise<OnlineWorkQuotaChoice[]> {
+  const response = await managementApi.get('/api-hrm/online-work-quota-overrides/choices/');
   return response.data;
 }
 

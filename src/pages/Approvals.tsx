@@ -3026,7 +3026,8 @@ const Approvals: React.FC = () => {
                                             const quotas = [
                                               ...quotaGroups.map(g => ({ id: `exp-${g.key}`, label: g.label, value: g.used, max: g.unlimited ? null : g.max, color: 'amber', bg: 'bg-amber-50/70', text: 'text-amber-700', border: 'border-amber-200' })),
                                               { id: 'leave', label: 'Nghỉ phép tháng', value: getMonthlyQuota('LEAVE'), max: maxOf('max_leave_quota'), color: 'primary', bg: 'bg-primary-50/70', text: 'text-primary-700', border: 'border-primary-200' },
-                                              { id: 'online', label: 'Làm việc online', value: getMonthlyQuota('ONLINE_WORK'), max: maxOf('max_online_quota'), color: 'emerald', bg: 'bg-emerald-50/70', text: 'text-emerald-700', border: 'border-emerald-200' },
+                                              // Hạn mức "Không giới hạn" (vd phòng Kế toán) → chỉ hiện số đã dùng, không "/31".
+                                              { id: 'online', label: 'Làm việc online', value: getMonthlyQuota('ONLINE_WORK'), max: quotaPool.some((i: any) => i.online_quota_unlimited) ? null : maxOf('max_online_quota'), color: 'emerald', bg: 'bg-emerald-50/70', text: 'text-emerald-700', border: 'border-emerald-200' },
                                               { id: 'reg', label: 'Đăng ký', value: getMonthlyQuota('REGISTRATION'), max: null, color: 'primary', bg: 'bg-primary-50/70', text: 'text-primary-700', border: 'border-primary-200' },
                                             ];
 

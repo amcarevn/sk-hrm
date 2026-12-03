@@ -584,6 +584,8 @@ class AttendanceService {
       quota_consuming_explanations?: number;
       // ONLINE WORK STATS
       max_online_work_per_month?: number;
+      /** Hạn mức online "Không giới hạn" (vd phòng Kế toán) — hiện chữ thay cho số, không khoá thẻ. */
+      online_work_unlimited?: boolean;
       remaining_online_work?: number;
       approved_online_work?: number;
       approved_leave?: number;
