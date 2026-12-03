@@ -43,6 +43,10 @@ export interface WorkFinalizationRecord {
   tang_ca_truoc_20h?: number | null;
   /** Tăng ca sau 20h (được trả 200%) — cùng điều kiện với tang_ca_truoc_20h. */
   tang_ca_sau_20h?: number | null;
+  /** Tăng ca trưa (tối đa 1h/ngày) / Tăng ca chiều (từ giờ hết ca đến giờ ra) — nhóm Phụ tá / Lễ tân
+   *  CS Xã Đàn từ kỳ công 12/2026, backend tính sẵn; tháng trước đó / NV khác: null. */
+  tang_ca_trua?: number | null;
+  tang_ca_chieu?: number | null;
   lam_toi: number | null;
   truc_toi: number;
   /** Số buổi làm ca E13 "Trực tối tại nhà" (chỉ đếm, không cộng công — HCNS SK 2026-10-26). */
