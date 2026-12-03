@@ -478,6 +478,12 @@ const WorkFinalization: React.FC = () => {
         right: { style: 'thin' as const },
       };
 
+      // Tách Tăng ca trước / sau 20h (nhóm Xã Đàn) chỉ còn ở các kỳ công đến hết 10/2026 — từ 11/2026
+      // backend trả null cho 2 trường này (HCNS SK 2026-12-03: không tách nữa, NV tự chọn đơn Tăng ca /
+      // Làm thêm giờ) nên bỏ luôn 2 cột khỏi file. Dựa vào dữ liệu backend, không ghi mốc tháng ở web.
+      const hasOvertimeSplit = records.some(
+        (r) => r.tang_ca_truoc_20h != null || r.tang_ca_sau_20h != null,
+      );
       const headers = [
         { header: 'STT', key: 'stt', width: 6 },
         { header: 'Mã NV', key: 'ma_nv', width: 10 },
@@ -503,10 +509,12 @@ const WorkFinalization: React.FC = () => {
         { header: 'Công Thiếu (TP)', key: 'cong_thieu', width: 14 },
         { header: 'Phạt Thiếu Công', key: 'phat_thieu_cong', width: 16 },
         { header: 'Tăng Ca', key: 'tang_ca', width: 10 },
-        { header: 'Tăng Ca Trước 20h', key: 'tang_ca_truoc_20h', width: 16 },
-        { header: 'Tăng Ca Sau 20h', key: 'tang_ca_sau_20h', width: 16 },
-        { header: 'Tăng Ca Trưa', key: 'tang_ca_trua', width: 14 },
-        { header: 'Tăng Ca Chiều', key: 'tang_ca_chieu', width: 14 },
+        ...(hasOvertimeSplit
+          ? [
+              { header: 'Tăng Ca Trước 20h', key: 'tang_ca_truoc_20h', width: 16 },
+              { header: 'Tăng Ca Sau 20h', key: 'tang_ca_sau_20h', width: 16 },
+            ]
+          : []),
         { header: 'Làm Tối', key: 'lam_toi', width: 10 },
         { header: 'Trực Tối', key: 'truc_toi', width: 10 },
         { header: 'Số Buổi Làm Ca E13', key: 'ca_truc_toi_tai_nha', width: 18 },
@@ -560,8 +568,6 @@ const WorkFinalization: React.FC = () => {
           tang_ca: rec.tang_ca,
           tang_ca_truoc_20h: rec.tang_ca_truoc_20h ?? '',
           tang_ca_sau_20h: rec.tang_ca_sau_20h ?? '',
-          tang_ca_trua: rec.tang_ca_trua ?? '',
-          tang_ca_chieu: rec.tang_ca_chieu ?? '',
           lam_toi: rec.lam_toi ?? '',
           truc_toi: rec.truc_toi,
           ca_truc_toi_tai_nha: rec.ca_truc_toi_tai_nha ?? 0,

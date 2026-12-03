@@ -39,14 +39,11 @@ export interface WorkFinalizationRecord {
   cong_thieu?: number | null;
   phat_thieu_cong?: number | null;
   tang_ca: number;
-  /** Tăng ca trước 20h — chỉ tính cho NV phòng CS Xã Đàn (PB07), vị trí Phụ tá/Lễ tân (VT50/VT53); null với NV khác. */
+  /** Tăng ca trước 20h — nhóm Phụ tá / Lễ tân CS Xã Đàn (PB07), chỉ các kỳ công đến hết 10/2026;
+   *  từ 11/2026 không tách nữa → null (file xuất bỏ cột). */
   tang_ca_truoc_20h?: number | null;
   /** Tăng ca sau 20h (được trả 200%) — cùng điều kiện với tang_ca_truoc_20h. */
   tang_ca_sau_20h?: number | null;
-  /** Tăng ca trưa (tối đa 1h/ngày) / Tăng ca chiều (từ giờ hết ca đến giờ ra) — nhóm Phụ tá / Lễ tân
-   *  CS Xã Đàn từ kỳ công 12/2026, backend tính sẵn; tháng trước đó / NV khác: null. */
-  tang_ca_trua?: number | null;
-  tang_ca_chieu?: number | null;
   lam_toi: number | null;
   truc_toi: number;
   /** Số buổi làm ca E13 "Trực tối tại nhà" (chỉ đếm, không cộng công — HCNS SK 2026-10-26). */
