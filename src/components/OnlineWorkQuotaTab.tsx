@@ -15,6 +15,7 @@ import {
   createOnlineWorkQuotaOverride,
   updateOnlineWorkQuotaOverride,
   deleteOnlineWorkQuotaOverride,
+  getOnlineWorkQuotaChoices,
   OnlineWorkQuotaOverride,
   OnlineWorkQuotaScope,
 } from '../services/permission-config.service';
@@ -25,11 +26,6 @@ const SCOPE_TABS: { key: OnlineWorkQuotaScope; label: string; icon: React.Compon
   { key: 'department', label: 'Phòng ban', icon: BuildingOfficeIcon },
 ];
 
-const QUOTA_OPTIONS: { value: 0 | 1 | 2; label: string }[] = [
-  { value: 0, label: 'Không có ngày online' },
-  { value: 1, label: 'Tối đa 1 ngày online' },
-  { value: 2, label: 'Tối đa 2 ngày online' },
-];
 
 function scopeIcon(o: OnlineWorkQuotaOverride) {
   if (o.employee) return UserIcon;
@@ -55,7 +51,9 @@ const OnlineWorkQuotaTab: React.FC = () => {
 
   const [newScope, setNewScope] = useState<OnlineWorkQuotaScope>('employee');
   const [newTargetId, setNewTargetId] = useState<number | ''>('');
-  const [newQuota, setNewQuota] = useState<0 | 1 | 2>(1);
+  // Các mức hạn mức lấy từ backend (0 / 1 / 2 / Không giới hạn) — không ghi cứng ở web.
+  const [quotaOptions, setQuotaOptions] = useState<{ value: number; label: string }[]>([]);
+  const [newQuota, setNewQuota] = useState<number>(1);
   const [creating, setCreating] = useState(false);
   const [savingRowId, setSavingRowId] = useState<number | null>(null);
 
@@ -63,12 +61,14 @@ const OnlineWorkQuotaTab: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const [deptRes, posRes, empRes, overrideList] = await Promise.all([
+      const [deptRes, posRes, empRes, overrideList, choices] = await Promise.all([
         departmentsAPI.list({ page_size: 500 }),
         positionsAPI.list({ page_size: 500 }),
         employeesAPI.list({ page_size: 1000, is_active: true }),
         listOnlineWorkQuotaOverrides(),
+        getOnlineWorkQuotaChoices(),
       ]);
+      setQuotaOptions(choices.map(c => ({ value: c.value, label: c.label })));
       setDepartments(deptRes.results);
       setPositions(posRes.results);
       setEmployees(empRes.results);
@@ -115,7 +115,7 @@ const OnlineWorkQuotaTab: React.FC = () => {
     }
   };
 
-  const handleUpdateQuota = async (id: number, quota: 0 | 1 | 2) => {
+  const handleUpdateQuota = async (id: number, quota: number) => {
     setSavingRowId(id);
     setError(null);
     try {
@@ -199,10 +199,10 @@ const OnlineWorkQuotaTab: React.FC = () => {
             />
           </div>
           <div>
-            <SelectBox<0 | 1 | 2>
+            <SelectBox<number>
               label="Hạn mức"
               value={newQuota}
-              options={QUOTA_OPTIONS}
+              options={quotaOptions}
               onChange={setNewQuota}
             />
           </div>
@@ -249,10 +249,10 @@ const OnlineWorkQuotaTab: React.FC = () => {
                       </div>
                     </td>
                     <td className="px-6 py-3 whitespace-nowrap">
-                      <SelectBox<0 | 1 | 2>
+                      <SelectBox<number>
                         label=""
                         value={o.max_online_days}
-                        options={QUOTA_OPTIONS}
+                        options={quotaOptions}
                         onChange={v => handleUpdateQuota(o.id, v)}
                         portal
                       />

@@ -2294,6 +2294,7 @@ const AttendanceManagement: React.FC = () => {
               const maxOnline = attendanceStats?.max_online_work_per_month || 3;
               const usedOnline = (attendanceStats?.max_online_work_per_month || 0) - (attendanceStats?.remaining_online_work || 0);
               const remainingOnline = Math.max(0, maxOnline - usedOnline);
+              const onlineUnlimited = !!attendanceStats?.online_work_unlimited;
 
               return (
                 <div className="group bg-white p-4 rounded-xl border border-emerald-100 hover:shadow-md transition-all duration-300">
@@ -2304,10 +2305,16 @@ const AttendanceManagement: React.FC = () => {
                     <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-tight">Online</h3>
                   </div>
                   <div className="flex items-baseline gap-1">
-                    <span className="text-2xl font-bold text-emerald-600">
-                      {remainingOnline}
-                    </span>
-                    <span className="text-[10px] text-emerald-500 font-medium">/{maxOnline} lần</span>
+                    {onlineUnlimited ? (
+                      <span className="text-sm font-bold text-emerald-600">Không giới hạn</span>
+                    ) : (
+                      <>
+                        <span className="text-2xl font-bold text-emerald-600">
+                          {remainingOnline}
+                        </span>
+                        <span className="text-[10px] text-emerald-500 font-medium">/{maxOnline} lần</span>
+                      </>
+                    )}
                   </div>
                 </div>
               );
@@ -3536,7 +3543,8 @@ const AttendanceManagement: React.FC = () => {
                               {showOnlineWorkCard && (() => {
                                 const maxOnline = attendanceStats?.max_online_work_per_month || 3;
                                 const remainingOnline = attendanceStats?.remaining_online_work || 0;
-                                const isOnlineQuotaExhausted = remainingOnline <= 0;
+                                const onlineUnlimited = !!attendanceStats?.online_work_unlimited;
+                                const isOnlineQuotaExhausted = !onlineUnlimited && remainingOnline <= 0;
                                 return (
                                   <button
                                     type="button"
@@ -3561,7 +3569,9 @@ const AttendanceManagement: React.FC = () => {
                                         <p className="mt-1 text-sm text-gray-500">
                                           {isOnlineQuotaExhausted 
                                             ? 'Đã hết lượt làm online tháng này' 
-                                            : `Làm việc từ xa (Còn ${remainingOnline}/${maxOnline} ngày)`}
+                                            : onlineUnlimited
+                                              ? 'Làm việc từ xa (không giới hạn)'
+                                              : `Làm việc từ xa (Còn ${remainingOnline}/${maxOnline} ngày)`}
                                         </p>
                                       </div>
                                     </div>

@@ -39,7 +39,8 @@ export interface WorkFinalizationRecord {
   cong_thieu?: number | null;
   phat_thieu_cong?: number | null;
   tang_ca: number;
-  /** Tăng ca trước 20h — chỉ tính cho NV phòng CS Xã Đàn (PB07), vị trí Phụ tá/Lễ tân (VT50/VT53); null với NV khác. */
+  /** Tăng ca trước 20h — nhóm Phụ tá / Lễ tân CS Xã Đàn (PB07), chỉ các kỳ công đến hết 10/2026;
+   *  từ 11/2026 không tách nữa → null (file xuất bỏ cột). */
   tang_ca_truoc_20h?: number | null;
   /** Tăng ca sau 20h (được trả 200%) — cùng điều kiện với tang_ca_truoc_20h. */
   tang_ca_sau_20h?: number | null;
