@@ -478,11 +478,14 @@ const WorkFinalization: React.FC = () => {
         right: { style: 'thin' as const },
       };
 
-      // Tách Tăng ca trước / sau 20h (nhóm Xã Đàn) chỉ còn ở các kỳ công đến hết 10/2026 — từ 11/2026
-      // backend trả null cho 2 trường này (HCNS SK 2026-12-03: không tách nữa, NV tự chọn đơn Tăng ca /
-      // Làm thêm giờ) nên bỏ luôn 2 cột khỏi file. Dựa vào dữ liệu backend, không ghi mốc tháng ở web.
+      // Tăng ca / Làm thêm giờ trước – sau 20h (nhóm Xã Đàn): backend quyết định kỳ nào có số (trả null
+      // khi không áp dụng, vd Làm thêm giờ kỳ công đến hết 10/2026) — cột chỉ hiện khi có dữ liệu,
+      // không ghi mốc tháng ở web.
       const hasOvertimeSplit = records.some(
         (r) => r.tang_ca_truoc_20h != null || r.tang_ca_sau_20h != null,
+      );
+      const hasExtraHoursSplit = records.some(
+        (r) => r.lam_them_gio_truoc_20h != null || r.lam_them_gio_sau_20h != null,
       );
       const headers = [
         { header: 'STT', key: 'stt', width: 6 },
@@ -519,6 +522,12 @@ const WorkFinalization: React.FC = () => {
         { header: 'Trực Tối', key: 'truc_toi', width: 10 },
         { header: 'Số Buổi Làm Ca E13', key: 'ca_truc_toi_tai_nha', width: 18 },
         { header: 'Làm Thêm Giờ', key: 'lam_them_gio', width: 14 },
+        ...(hasExtraHoursSplit
+          ? [
+              { header: 'Làm Thêm Giờ Trước 20h', key: 'lam_them_gio_truoc_20h', width: 18 },
+              { header: 'Làm Thêm Giờ Sau 20h', key: 'lam_them_gio_sau_20h', width: 18 },
+            ]
+          : []),
         { header: 'Live', key: 'live', width: 8 },
         { header: 'Phụ Cấp Gửi Xe', key: 'phu_cap_gui_xe', width: 16 },
       ];
@@ -572,6 +581,8 @@ const WorkFinalization: React.FC = () => {
           truc_toi: rec.truc_toi,
           ca_truc_toi_tai_nha: rec.ca_truc_toi_tai_nha ?? 0,
           lam_them_gio: rec.lam_them_gio,
+          lam_them_gio_truoc_20h: rec.lam_them_gio_truoc_20h ?? '',
+          lam_them_gio_sau_20h: rec.lam_them_gio_sau_20h ?? '',
           live: rec.live,
           phu_cap_gui_xe: rec.phu_cap_gui_xe,
         });
