@@ -39,8 +39,8 @@ export interface WorkFinalizationRecord {
   cong_thieu?: number | null;
   phat_thieu_cong?: number | null;
   tang_ca: number;
-  /** Tăng ca trước 20h — nhóm Phụ tá / Lễ tân CS Xã Đàn (PB07), chỉ các kỳ công đến hết 10/2026;
-   *  từ 11/2026 không tách nữa → null (file xuất bỏ cột). */
+  /** Tăng ca trước 20h — nhóm Phụ tá / Lễ tân CS Xã Đàn (PB07). Đến hết 10/2026 cắt giờ ở mốc 20:00;
+   *  từ 11/2026 mỗi đơn vào nguyên đơn một cột theo giờ kết thúc thực tế. Ngoài nhóm: 0. */
   tang_ca_truoc_20h?: number | null;
   /** Tăng ca sau 20h (được trả 200%) — cùng điều kiện với tang_ca_truoc_20h. */
   tang_ca_sau_20h?: number | null;
@@ -49,6 +49,10 @@ export interface WorkFinalizationRecord {
   /** Số buổi làm ca E13 "Trực tối tại nhà" (chỉ đếm, không cộng công — HCNS SK 2026-10-26). */
   ca_truc_toi_tai_nha?: number | null;
   lam_them_gio: number;
+  /** Làm thêm giờ trước / sau 20h — nhóm Xã Đàn từ kỳ công 11/2026, cùng quy tắc với Tăng ca trước /
+   *  sau 20h; kỳ công đến hết 10/2026 không tách → null (file xuất bỏ cột). */
+  lam_them_gio_truoc_20h?: number | null;
+  lam_them_gio_sau_20h?: number | null;
   live: number;
   phu_cap_gui_xe: number;
   nghi_phep: number;
