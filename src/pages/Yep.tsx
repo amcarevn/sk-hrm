@@ -21,6 +21,7 @@ import {
   TrophyIcon,
   UsersIcon,
 } from '@heroicons/react/24/outline';
+import YepCommentCard, { YEP_LINK_RE } from '../components/Yep/YepCommentCard';
 import YepManager from '../components/Yep/YepManager';
 import YepTicket from '../components/Yep/YepTicket';
 import YepWordCloud from '../components/Yep/YepWordCloud';
@@ -29,10 +30,10 @@ import '../components/Yep/yep.css';
 import {
   TBA,
   YEP_ASSETS,
-  type YepComment,
   type YepEvent,
   type YepOverview,
   type YepRegistration,
+  type YepReply,
   eventStart,
   eventWhen,
   yepErrorMessage,
@@ -59,7 +60,6 @@ const inviteNotice = (reg: YepRegistration): { kind: 'mail' | 'warn' | 'done'; t
 const NOTICE_ICON = { mail: EnvelopeIcon, warn: ExclamationTriangleIcon, done: CheckCircleIcon };
 
 const FONT_LINK_ID = 'yep-title-fonts';
-const URL_RE = /(https?:\/\/|www\.)\S+/i;
 
 const scrollToId = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -95,33 +95,6 @@ const Countdown: React.FC<{ event: YepEvent }> = ({ event }) => {
           <span className="text-[11px] font-semibold uppercase tracking-widest text-white/80">{label}</span>
         </div>
       ))}
-    </div>
-  );
-};
-
-const CommentCard: React.FC<{ c: YepComment; canDelete: boolean; onDelete: () => void }> = ({ c, canDelete, onDelete }) => {
-  const [open, setOpen] = useState(false);
-  const long = c.comment.length > 150;
-  return (
-    <div className="rounded-2xl bg-[var(--yep-panel)] p-4">
-      <div className="flex items-center gap-2 mb-2">
-        <div className="h-8 w-8 rounded-full bg-[#2E7A2E] text-white flex items-center justify-center text-sm font-bold">
-          {c.nickname.charAt(0).toUpperCase()}
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-sm font-bold text-[color:var(--yep-strong)] truncate">{c.nickname}</div>
-          <div className="text-[11px] text-[color:var(--yep-muted)]">{new Date(c.created_at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}</div>
-        </div>
-        {canDelete && (
-          <button title="Xoá chia sẻ" onClick={onDelete} className="p-1.5 rounded-lg hover:bg-red-500/10"><TrashIcon className="h-4 w-4 text-red-500" /></button>
-        )}
-      </div>
-      <p className={`text-sm text-[color:var(--yep-text)] break-words ${long && !open ? 'line-clamp-3' : ''}`}>{c.comment}</p>
-      {long && (
-        <button onClick={() => setOpen(!open)} className="mt-1 text-xs font-semibold text-[color:var(--yep-icon)] hover:underline">
-          {open ? 'Thu gọn' : 'Xem thêm'}
-        </button>
-      )}
     </div>
   );
 };
@@ -258,7 +231,7 @@ const Yep: React.FC = () => {
     }
   };
 
-  const commentHasLink = URL_RE.test(comment) || URL_RE.test(nickname);
+  const commentHasLink = YEP_LINK_RE.test(comment) || YEP_LINK_RE.test(nickname);
   const submitComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (commentHasLink) return;
@@ -275,14 +248,46 @@ const Yep: React.FC = () => {
     }
   };
 
-  const removeComment = async (c: YepComment) => {
-    if (!window.confirm(`Xoá chia sẻ của "${c.nickname}"?`)) return;
+  const removeComment = async (c: YepReply, replyCount: number) => {
+    const isReply = !data.comments.some((x) => x.id === c.id);
+    const what = isReply ? 'câu trả lời' : 'chia sẻ';
+    const extra = replyCount ? ` (xoá luôn ${replyCount} câu trả lời)` : '';
+    if (!window.confirm(`Xoá ${what} của "${c.nickname}"${extra}?`)) return;
     try {
       const res = await yepService.deleteComment(c.id);
       setData((d) => d && { ...d, comments: res.comments, stats: res.stats });
     } catch (err) {
-      setCmtError(yepErrorMessage(err, 'Không xoá được chia sẻ'));
+      setCmtError(yepErrorMessage(err, `Không xoá được ${what}`));
     }
+  };
+
+  // Thả cảm xúc (HCNS SK 2026-12-11): đổi ngay trên màn hình rồi lấy lại số đúng từ backend; lỗi thì trả về như cũ.
+  const patchReactions = (id: number, patch: Pick<YepReply, 'reactions' | 'my_reaction'>) => setData((d) => d && {
+    ...d,
+    comments: d.comments.map((c) => (c.id === id ? { ...c, ...patch }
+      : { ...c, replies: (c.replies || []).map((r) => (r.id === id ? { ...r, ...patch } : r)) })),
+  });
+  const reactComment = async (target: YepReply, value: string) => {
+    const next = value === target.my_reaction ? '' : value; // bấm lại cảm xúc đang chọn = gỡ
+    const counts = { ...target.reactions };
+    if (target.my_reaction) {
+      counts[target.my_reaction] = (counts[target.my_reaction] || 1) - 1;
+      if (counts[target.my_reaction] <= 0) delete counts[target.my_reaction];
+    }
+    if (next) counts[next] = (counts[next] || 0) + 1;
+    patchReactions(target.id, { reactions: counts, my_reaction: next || null });
+    try {
+      const res = await yepService.reactComment(target.id, next);
+      patchReactions(res.id, { reactions: res.reactions, my_reaction: res.my_reaction });
+    } catch (err) {
+      patchReactions(target.id, { reactions: target.reactions, my_reaction: target.my_reaction });
+      throw err;
+    }
+  };
+
+  const replyComment = async (parentId: number, text: string) => {
+    const res = await yepService.addComment(nickname, text, parentId);
+    setData((d) => d && { ...d, comments: res.comments, stats: res.stats });
   };
 
   const input = 'w-full px-3 py-2.5 border border-[color:var(--yep-line)] rounded-xl text-sm bg-[var(--yep-field)] text-[color:var(--yep-strong)] placeholder:text-[color:var(--yep-muted)] focus:outline-none focus:ring-2 focus:ring-[#2E7A2E]';
@@ -559,8 +564,13 @@ const Yep: React.FC = () => {
               {data.comments.length === 0 ? (
                 <p className="text-sm text-[color:var(--yep-muted)] py-6 text-center">Chưa có bình luận nào. Hãy là người đầu tiên!</p>
               ) : (
-                <div className="grid gap-3 sm:grid-cols-2 max-h-[460px] overflow-y-auto pr-1">
-                  {data.comments.map((c) => <CommentCard key={c.id} c={c} canDelete={isManager} onDelete={() => removeComment(c)} />)}
+                <div className="grid gap-3 sm:grid-cols-2 items-start max-h-[560px] overflow-y-auto pr-1">
+                  {data.comments.map((c) => (
+                    <YepCommentCard key={c.id} c={c} choices={choices.reactions || []} canDelete={isManager}
+                      canInteract={!!me?.can_register} nickname={nickname} onNickname={setNickname}
+                      nicknameMax={choices.nickname_max_length} commentMax={choices.comment_max_length}
+                      onDelete={removeComment} onReact={reactComment} onReply={replyComment} />
+                  ))}
                 </div>
               )}
             </div>

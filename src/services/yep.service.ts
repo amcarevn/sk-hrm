@@ -74,7 +74,16 @@ export interface YepMe {
   performances: YepPerformance[];
 }
 
-export interface YepComment { id: number; nickname: string; comment: string; created_at: string }
+/** Cảm xúc thả vào bình luận (HCNS SK 2026-12-11) — danh sách lấy từ backend (choices.reactions). */
+export interface YepReactionChoice { value: string; emoji: string; label: string }
+
+/** Số lượt mỗi cảm xúc + cảm xúc của tôi — không có ai đã thả (bình luận ẩn danh). */
+export interface YepReactionState { reactions: Record<string, number>; my_reaction: string | null }
+
+export interface YepReply extends YepReactionState { id: number; nickname: string; comment: string; created_at: string }
+
+/** Bình luận + các câu trả lời (cũ → mới, chỉ 1 tầng). */
+export interface YepComment extends YepReply { replies: YepReply[] }
 
 export interface YepStats { registered: number; participating: number; performances: number; comments: number }
 
@@ -86,6 +95,7 @@ export interface YepOverview {
     comment_max_length: number;
     nickname_max_length: number;
     program_max_length: number;
+    reactions: YepReactionChoice[];
   };
   is_manager: boolean;
   /** Trang chưa mở cho nhân viên (chỉ trả cho người không phải Admin / HCNS). */
@@ -162,8 +172,13 @@ export const yepService = {
   async deletePerformance(id: number): Promise<{ me: YepMe | null; stats: YepStats }> {
     return (await managementApi.delete(`${BASE}/performances/${id}/`)).data;
   },
-  async addComment(nickname: string, comment: string): Promise<{ comments: YepComment[]; stats: YepStats }> {
-    return (await managementApi.post(`${BASE}/comments/`, { nickname, comment })).data;
+  /** parent = id bình luận đang trả lời (trả lời một câu trả lời → backend gắn về bình luận gốc). */
+  async addComment(nickname: string, comment: string, parent?: number): Promise<{ comments: YepComment[]; stats: YepStats }> {
+    return (await managementApi.post(`${BASE}/comments/`, { nickname, comment, ...(parent ? { parent } : {}) })).data;
+  },
+  /** Thả / đổi cảm xúc; reaction rỗng = gỡ. */
+  async reactComment(id: number, reaction: string): Promise<YepReactionState & { id: number }> {
+    return (await managementApi.post(`${BASE}/comments/${id}/react/`, { reaction })).data;
   },
   async deleteComment(id: number): Promise<{ comments: YepComment[]; stats: YepStats }> {
     return (await managementApi.delete(`${BASE}/comments/${id}/`)).data;
