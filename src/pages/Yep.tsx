@@ -249,19 +249,6 @@ const Yep: React.FC = () => {
     }
   };
 
-  const removeComment = async (c: YepReply, replyCount: number) => {
-    const isReply = !data.comments.some((x) => x.id === c.id);
-    const what = isReply ? 'câu trả lời' : 'chia sẻ';
-    const extra = replyCount ? ` (xoá luôn ${replyCount} câu trả lời)` : '';
-    if (!window.confirm(`Xoá ${what} của "${c.nickname}"${extra}?`)) return;
-    try {
-      const res = await yepService.deleteComment(c.id);
-      setData((d) => d && { ...d, comments: res.comments, stats: res.stats });
-    } catch (err) {
-      setCmtError(yepErrorMessage(err, `Không xoá được ${what}`));
-    }
-  };
-
   // Thả cảm xúc (HCNS SK 2026-12-11): đổi ngay trên màn hình rồi lấy lại số đúng từ backend; lỗi thì trả về như cũ.
   const patchReactions = (id: number, patch: Pick<YepReply, 'reactions' | 'my_reaction'>) => setData((d) => d && {
     ...d,
@@ -284,6 +271,13 @@ const Yep: React.FC = () => {
       patchReactions(target.id, { reactions: target.reactions, my_reaction: target.my_reaction });
       throw err;
     }
+  };
+
+  // Trả lời dùng biệt danh ở ô bên trái; chưa nhập thì đưa con trỏ về ô đó
+  const askNickname = () => {
+    const el = document.getElementById('yep-nickname') as HTMLInputElement | null;
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el?.focus({ preventScroll: true });
   };
 
   const replyComment = async (parentId: number, text: string) => {
@@ -548,7 +542,7 @@ const Yep: React.FC = () => {
             <form onSubmit={submitComment} className="space-y-3">
               <div className="text-sm font-bold text-[color:var(--yep-strong)]">Nói điều gì đó bạn tự hào, hoặc nuối tiếc, trong năm vừa qua</div>
               <label className="block text-sm font-semibold text-[color:var(--yep-text)]">Biệt danh
-                <input className={input} value={nickname} maxLength={choices.nickname_max_length} required
+                <input id="yep-nickname" className={input} value={nickname} maxLength={choices.nickname_max_length} required
                   onChange={(e) => setNickname(e.target.value)} placeholder="Nhập biệt danh của bạn" />
               </label>
               <label className="block text-sm font-semibold text-[color:var(--yep-text)]">Chia sẻ của bạn
@@ -569,10 +563,10 @@ const Yep: React.FC = () => {
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2 items-start max-h-[560px] overflow-y-auto pr-1">
                   {data.comments.map((c) => (
-                    <YepCommentCard key={c.id} c={c} choices={choices.reactions || []} canDelete={isManager}
-                      canInteract={!!me?.can_register} nickname={nickname} onNickname={setNickname}
-                      nicknameMax={choices.nickname_max_length} commentMax={choices.comment_max_length}
-                      onDelete={removeComment} onReact={reactComment} onReply={replyComment} />
+                    <YepCommentCard key={c.id} c={c} choices={choices.reactions || []}
+                      canInteract={!!me?.can_register} nickname={nickname} onAskNickname={askNickname}
+                      commentMax={choices.comment_max_length}
+                      onReact={reactComment} onReply={replyComment} />
                   ))}
                 </div>
               )}
@@ -581,7 +575,7 @@ const Yep: React.FC = () => {
         </Card>
 
         <Card icon={SparklesIcon} title="Word Cloud từ bình luận">
-          <YepWordCloud comments={data.comments} />
+          <YepWordCloud comments={data.comments} reactions={choices.reactions} />
         </Card>
 
         <footer className="text-center text-white/85 pt-4">
