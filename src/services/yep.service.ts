@@ -29,6 +29,17 @@ export interface YepEvent {
   prizes: { type: string; label: string; amount: string | null }[];
 }
 
+/** Thư xác nhận kèm ảnh vé gửi qua email sau khi đăng ký "Tham gia" (backend hrm/yep_invite.py). */
+export type YepInviteStatus = 'sent' | 'pending' | 'failed' | 'no_email' | 'not_needed';
+
+export interface YepInvite {
+  status: YepInviteStatus;
+  status_label: string;
+  /** Email đã gửi tới (đã gửi) / sẽ gửi tới (chưa gửi); rỗng = hồ sơ chưa có email. */
+  email: string;
+  sent_at: string | null;
+}
+
 export interface YepRegistration {
   id: number;
   region: string;
@@ -38,6 +49,7 @@ export interface YepRegistration {
   lucky_number: string;
   created_at: string;
   updated_at: string;
+  invite: YepInvite;
 }
 
 export interface YepPerformance {
@@ -56,6 +68,8 @@ export interface YepMe {
   full_name: string;
   department: string;
   can_register: boolean;
+  /** Email sẽ nhận vé (email cá nhân, không có thì email tài khoản); rỗng = hồ sơ chưa có email. */
+  invite_email: string;
   registration: YepRegistration | null;
   performances: YepPerformance[];
 }
@@ -83,9 +97,13 @@ export interface YepOverview {
   stats: YepStats | null;
 }
 
+export type YepManagedRegistration = YepRegistration & { employee_code: string; full_name: string; department: string };
+
 export interface YepManageData {
-  registrations: (YepRegistration & { employee_code: string; full_name: string; department: string })[];
+  registrations: YepManagedRegistration[];
   performances: YepPerformance[];
+  /** Số đăng ký theo trạng thái thư mời. */
+  invites: Record<YepInviteStatus, number>;
 }
 
 export type YepEventInput = Partial<Omit<YepEvent, 'id' | 'prizes'> & { cultural_prizes: Record<string, string> }>;
@@ -99,6 +117,36 @@ export const yepErrorMessage = (err: any, fallback: string): string => {
     if (typeof first === 'string') return first;
   }
   return err?.message || fallback;
+};
+
+/** Tải file (Excel / ảnh vé / ZIP); lỗi JSON của backend nằm trong Blob → ném Error(detail). */
+async function getBlob(url: string, fallbackName: string, params?: Record<string, unknown>, timeout = 2 * 60 * 1000) {
+  try {
+    const res = await managementApi.get(url, { params, responseType: 'blob', timeout });
+    const match = (res.headers?.['content-disposition'] || '').match(/filename="?([^";]+)"?/);
+    return { blob: res.data as Blob, filename: match ? match[1] : fallbackName };
+  } catch (err: any) {
+    const data = err?.response?.data;
+    if (data instanceof Blob) {
+      let detail = '';
+      try {
+        detail = JSON.parse(await data.text())?.detail || '';
+      } catch {
+        /* không phải JSON */
+      }
+      if (detail) throw new Error(detail);
+    }
+    throw err;
+  }
+}
+
+export const saveBlob = (blob: Blob, filename: string) => {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
 export const yepService = {
@@ -126,25 +174,20 @@ export const yepService = {
   async updateEvent(input: YepEventInput): Promise<YepEvent> {
     return (await managementApi.patch(`${BASE}/event/`, input)).data;
   },
-  async exportExcel(): Promise<{ blob: Blob; filename: string }> {
-    try {
-      const res = await managementApi.get(`${BASE}/export/`, { responseType: 'blob', timeout: 2 * 60 * 1000 });
-      const match = (res.headers?.['content-disposition'] || '').match(/filename="?([^";]+)"?/);
-      return { blob: res.data, filename: match ? match[1] : `yep_dang_ky_${new Date().toLocaleDateString('sv-SE')}.xlsx` };
-    } catch (err: any) {
-      // responseType blob → lỗi JSON của backend cũng nằm trong Blob
-      const data = err?.response?.data;
-      if (data instanceof Blob) {
-        let detail = '';
-        try {
-          detail = JSON.parse(await data.text())?.detail || '';
-        } catch {
-          /* không phải JSON */
-        }
-        if (detail) throw new Error(detail);
-      }
-      throw err;
-    }
+  exportExcel(): Promise<{ blob: Blob; filename: string }> {
+    return getBlob(`${BASE}/export/`, `yep_dang_ky_${new Date().toLocaleDateString('sv-SE')}.xlsx`);
+  },
+  /** Admin / HCNS: ảnh vé 1 người (cùng ảnh đính kèm thư xác nhận). */
+  downloadTicket(registrationId: number, fallbackName: string): Promise<{ blob: Blob; filename: string }> {
+    return getBlob(`${BASE}/ticket/`, fallbackName, { registration: registrationId });
+  },
+  /** Admin / HCNS: ZIP ảnh vé của mọi người đăng ký "Tham gia" (vài trăm vé ~ 1 phút). */
+  downloadTicketsZip(fallbackName: string): Promise<{ blob: Blob; filename: string }> {
+    return getBlob(`${BASE}/tickets_zip/`, fallbackName, undefined, 5 * 60 * 1000);
+  },
+  /** Admin / HCNS: gửi thư xác nhận cho người "Tham gia" chưa nhận (lỗi / mới bổ sung email) — backend gửi nền. */
+  async sendInvites(): Promise<YepManageData & { queued: number; no_email: number }> {
+    return (await managementApi.post(`${BASE}/send_invites/`)).data;
   },
 };
 
@@ -154,19 +197,6 @@ export const YEP_ASSETS = {
   heroLeft: '/yep/hero-side-left.jpg',
   heroRight: '/yep/hero-side-right.jpg',
   sparkles: '/yep/hero-sparkles.webp',
-  ticketPoster: '/yep/yep_2026_ticket.jpg',
-};
-
-/** Toạ độ in chữ lên poster vé (pixel trên ảnh gốc 1024×1536) — giữ nguyên như event_config.py của repo yep. */
-export const TICKET_TEXT = {
-  name_y: 1010,
-  department_y: 1070,
-  lucky_number_y: 1110,
-  color: '#FFFFFF',
-  datetime_y: 1192,
-  venue_y: 1256,
-  city_y: 1304,
-  info_color: '#EEF8EE',
 };
 
 export const TBA = 'Sẽ thông báo sau';
