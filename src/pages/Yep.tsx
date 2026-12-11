@@ -4,7 +4,9 @@ import {
   ChatBubbleLeftRightIcon,
   CheckCircleIcon,
   Cog6ToothIcon,
+  EnvelopeIcon,
   EnvelopeOpenIcon,
+  ExclamationTriangleIcon,
   EyeSlashIcon,
   GiftIcon,
   MapPinIcon,
@@ -30,6 +32,7 @@ import {
   type YepComment,
   type YepEvent,
   type YepOverview,
+  type YepRegistration,
   eventStart,
   eventWhen,
   yepErrorMessage,
@@ -41,6 +44,19 @@ import {
  * để không phải dùng domain riêng. Nhân viên đăng nhập HRM = người đăng ký, nên không phải gõ mã NV / họ tên / phòng ban.
  * Luật & dữ liệu ở backend (hrm/yep.py).
  */
+
+/** Kết quả gửi thư xác nhận kèm ảnh vé (backend gửi ngay khi bấm đăng ký) — nhân viên không tự tải / in vé. */
+const inviteNotice = (reg: YepRegistration): { kind: 'mail' | 'warn' | 'done'; text: string } => {
+  if (reg.participation !== 'yes') return { kind: 'done', text: 'Đã ghi nhận bạn không tham gia YEP.' };
+  const { status, email } = reg.invite;
+  if (status === 'sent') return { kind: 'mail', text: `Vé của bạn đã được gửi tới email ${email}. Kiểm tra hộp thư (cả mục Spam / Quảng cáo) nhé!` };
+  if (status === 'pending') return { kind: 'mail', text: `Đang gửi vé tới email ${email}...` };
+  if (status === 'failed') return { kind: 'warn', text: `Đã lưu đăng ký nhưng chưa gửi được vé tới email ${email}. Bấm "Sửa đăng ký" → "Cập nhật đăng ký" để gửi lại, hoặc báo HCNS.` };
+  if (status === 'no_email') return { kind: 'warn', text: 'Đã lưu đăng ký nhưng hồ sơ của bạn chưa có email nên chưa gửi được vé. Báo HCNS bổ sung email rồi bấm "Sửa đăng ký" → "Cập nhật đăng ký".' };
+  return { kind: 'done', text: 'Đã ghi nhận bạn không tham gia YEP.' };
+};
+
+const NOTICE_ICON = { mail: EnvelopeIcon, warn: ExclamationTriangleIcon, done: CheckCircleIcon };
 
 const FONT_LINK_ID = 'yep-title-fonts';
 const URL_RE = /(https?:\/\/|www\.)\S+/i;
@@ -206,8 +222,8 @@ const Yep: React.FC = () => {
       const res = await yepService.register(region, participation);
       setData((d) => d && { ...d, me: res.me, stats: res.stats });
       setEditing(false);
-      yepConfetti({ count: 200, originY: 0.8 });
-      window.setTimeout(() => scrollToId('ve-cua-ban'), 150);
+      if (res.me.registration?.participation === 'yes') yepConfetti({ count: 200, originY: 0.8 });
+      window.setTimeout(() => scrollToId('dang-ky'), 150);
     } catch (err) {
       setRegError(yepErrorMessage(err, 'Không đăng ký được'));
     } finally {
@@ -389,6 +405,11 @@ const Yep: React.FC = () => {
                   <div className="sm:col-span-2"><div className="text-xs font-semibold text-[color:var(--yep-muted)] mb-1">Phòng ban</div><div className={lockedBox}>{me.department || '—'}</div></div>
                 </div>
                 <p className="text-xs text-[color:var(--yep-muted)]">Thông tin lấy từ hồ sơ nhân sự trên HRM. Sai thông tin thì báo HCNS sửa hồ sơ.</p>
+                <p className="text-xs text-[color:var(--yep-muted)]">
+                  {me.invite_email
+                    ? <>Đăng ký <b>Tham gia</b> xong, vé sẽ được gửi ngay tới email <b className="text-[color:var(--yep-text)]">{me.invite_email}</b>.</>
+                    : <>Hồ sơ của bạn chưa có email — báo HCNS bổ sung để nhận vé qua email.</>}
+                </p>
                 <div>
                   <div className="text-sm font-semibold text-[color:var(--yep-text)] mb-1.5">Vùng / Miền</div>
                   <div className="flex gap-2">{choices.regions.map((c) => radio('yep-region', c.value, c.label, region, setRegion))}</div>
@@ -400,7 +421,7 @@ const Yep: React.FC = () => {
                 {regError && <p className="text-sm text-[color:var(--yep-err)]">{regError}</p>}
                 <div className="flex flex-wrap gap-2">
                   <button type="submit" disabled={regBusy} className={primaryBtn}>
-                    <TicketIcon className="h-5 w-5" /> {regBusy ? 'Đang tạo vé...' : reg ? 'Cập nhật đăng ký' : 'Tạo vé ngay'}
+                    <TicketIcon className="h-5 w-5" /> {regBusy ? 'Đang đăng ký...' : reg ? 'Cập nhật đăng ký' : 'Đăng ký nhận vé'}
                   </button>
                   {reg && (
                     <button type="button" onClick={() => { setEditing(false); setRegion(reg.region); setParticipation(reg.participation); setRegError(null); }}
@@ -410,8 +431,16 @@ const Yep: React.FC = () => {
               </form>
             ) : reg ? (
               <div className="space-y-3 text-sm text-[color:var(--yep-text)]">
-                <p className="flex items-start gap-2"><CheckCircleIcon className="h-5 w-5 text-[color:var(--yep-icon)] shrink-0" />
-                  Vé của bạn đã được tạo thành công. Bạn có thể tải về, chia sẻ hoặc in vé ngay bây giờ.</p>
+                {(() => {
+                  const notice = inviteNotice(reg);
+                  const Icon = NOTICE_ICON[notice.kind];
+                  return (
+                    <p className={`flex items-start gap-2 rounded-xl px-3 py-2 text-sm ${notice.kind === 'warn' ? 'border border-[color:var(--yep-err)] text-[color:var(--yep-err)]' : 'bg-[var(--yep-panel)] text-[color:var(--yep-text)]'}`}>
+                      <Icon className={`h-5 w-5 shrink-0 ${notice.kind === 'warn' ? '' : 'text-[color:var(--yep-icon)]'}`} />
+                      <span>{notice.text}</span>
+                    </p>
+                  );
+                })()}
                 <p>Số may mắn: <b className="text-2xl font-extrabold text-[color:var(--yep-gold-text)] tracking-widest align-middle">{reg.lucky_number}</b></p>
                 <p>{reg.region_label} · <b>{reg.participation === 'yes' ? 'Tham gia YEP' : 'Không tham gia YEP'}</b></p>
                 {regOpen ? (
