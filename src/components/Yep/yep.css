@@ -173,6 +173,15 @@
 .yep-wc-3 { font-size: 1.12rem; }
 .yep-wc-4 { font-size: 1.32rem; }
 .yep-wc-5 { font-size: 1.6rem; }
+/* Số lượt cảm xúc cạnh câu trong word cloud (cảm xúc nhiều nhất + tổng) */
+.yep-wc-count {
+  margin-left: 0.45em;
+  font-size: 0.68em;
+  font-weight: 700;
+  opacity: 0.85;
+  white-space: nowrap;
+  vertical-align: middle;
+}
 @keyframes yep-pop {
   from { opacity: 0; transform: scale(0.85); }
   to { opacity: 1; transform: scale(1); }

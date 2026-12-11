@@ -185,9 +185,6 @@ export const yepService = {
   async reactComment(id: number, reaction: string): Promise<YepReactionState & { id: number }> {
     return (await managementApi.post(`${BASE}/comments/${id}/react/`, { reaction })).data;
   },
-  async deleteComment(id: number): Promise<{ comments: YepComment[]; stats: YepStats }> {
-    return (await managementApi.delete(`${BASE}/comments/${id}/`)).data;
-  },
   async manage(): Promise<YepManageData> {
     return (await managementApi.get(`${BASE}/manage/`)).data;
   },

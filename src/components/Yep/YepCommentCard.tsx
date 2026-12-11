@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { ArrowUturnLeftIcon, FaceSmileIcon, PaperAirplaneIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { ArrowUturnLeftIcon, FaceSmileIcon, PaperAirplaneIcon } from '@heroicons/react/24/outline';
 import { type YepComment, type YepReactionChoice, type YepReply, yepErrorMessage } from '../../services/yep.service';
 
 /**
  * Thẻ bình luận YEP + thả cảm xúc + trả lời (HCNS SK 2026-12-11). Luật ở backend (hrm/yep.py): mỗi người 1 cảm xúc /
  * bình luận (bấm lại cảm xúc đang chọn là gỡ), trả lời cũng ẩn danh bằng biệt danh, chỉ 1 tầng — trả lời một câu
  * trả lời vẫn nằm dưới bình luận gốc (tự chèn "@biệt danh").
+ * Không có nút xoá trên trang (HCNS SK 2026-12-11) — xoá bình luận / câu trả lời trong Django admin.
  */
 
 export const YEP_LINK_RE = /(https?:\/\/|www\.)\S+/i;
@@ -113,23 +114,20 @@ const ReactionBar: React.FC<{
 interface Props {
   c: YepComment;
   choices: YepReactionChoice[];
-  /** Admin / HCNS: xoá bình luận / câu trả lời. */
-  canDelete: boolean;
   /** Nhân viên đang làm việc: thả cảm xúc, trả lời (như gửi chia sẻ). */
   canInteract: boolean;
-  /** Biệt danh dùng chung với ô gửi chia sẻ. */
+  /** Biệt danh lấy thẳng từ ô "Biệt danh" của form gửi chia sẻ (HCNS SK 2026-12-11) — trả lời không phải nhập lại. */
   nickname: string;
-  onNickname: (v: string) => void;
-  nicknameMax: number;
+  /** Chưa có biệt danh → đưa con trỏ về ô "Biệt danh" của form gửi chia sẻ. */
+  onAskNickname: () => void;
   commentMax: number;
-  onDelete: (target: YepReply, replyCount: number) => void;
   /** Thả / đổi / gỡ — Yep.tsx tự quyết gỡ khi bấm lại cảm xúc đang chọn. Lỗi thì reject để thẻ báo. */
   onReact: (target: YepReply, value: string) => Promise<void>;
   onReply: (parentId: number, text: string) => Promise<void>;
 }
 
 const YepCommentCard: React.FC<Props> = ({
-  c, choices, canDelete, canInteract, nickname, onNickname, nicknameMax, commentMax, onDelete, onReact, onReply,
+  c, choices, canInteract, nickname, onAskNickname, commentMax, onReact, onReply,
 }) => {
   const [showAll, setShowAll] = useState(false);
   const [replying, setReplying] = useState(false);
@@ -149,7 +147,7 @@ const YepCommentCard: React.FC<Props> = ({
   const hasLink = YEP_LINK_RE.test(text) || YEP_LINK_RE.test(nickname);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (hasLink || busy) return;
+    if (hasLink || busy || !nickname.trim()) return;
     setBusy(true);
     setError(null);
     try {
@@ -176,11 +174,6 @@ const YepCommentCard: React.FC<Props> = ({
           <div className="text-sm font-bold text-[color:var(--yep-strong)] truncate">{c.nickname}</div>
           <div className="text-[11px] text-[color:var(--yep-muted)]">{when(c.created_at)}</div>
         </div>
-        {canDelete && (
-          <button type="button" title="Xoá chia sẻ" onClick={() => onDelete(c, all.length)} className="p-1.5 rounded-lg hover:bg-red-500/10">
-            <TrashIcon className="h-4 w-4 text-red-500" />
-          </button>
-        )}
       </div>
       <ClampText text={c.comment} limit={150} />
       <ReactionBar target={c} choices={choices} canInteract={canInteract} onReact={react(c)} onReply={() => startReply()} />
@@ -200,11 +193,6 @@ const YepCommentCard: React.FC<Props> = ({
                   <span className="text-[13px] font-bold text-[color:var(--yep-strong)] break-words">{r.nickname}</span>
                   <span className="ml-1.5 text-[11px] text-[color:var(--yep-muted)] whitespace-nowrap">{when(r.created_at)}</span>
                 </div>
-                {canDelete && (
-                  <button type="button" title="Xoá câu trả lời" onClick={() => onDelete(r, 0)} className="p-1 rounded-lg hover:bg-red-500/10">
-                    <TrashIcon className="h-3.5 w-3.5 text-red-500" />
-                  </button>
-                )}
               </div>
               <ClampText text={r.comment} limit={120} small />
               <ReactionBar target={r} choices={choices} canInteract={canInteract} onReact={react(r)} onReply={() => startReply(r.nickname)} />
@@ -215,8 +203,12 @@ const YepCommentCard: React.FC<Props> = ({
 
       {replying && canInteract && (
         <form onSubmit={submit} className="mt-3 space-y-2">
-          <input className={field} value={nickname} maxLength={nicknameMax} required aria-label="Biệt danh"
-            onChange={(e) => onNickname(e.target.value)} placeholder="Biệt danh của bạn" />
+          {!nickname.trim() && (
+            <div className="rounded-lg bg-amber-500/15 px-2.5 py-2 text-xs text-[color:var(--yep-strong)]">
+              Bạn chưa nhập biệt danh — nhập ở ô <b>Biệt danh</b> của phần Bình luận rồi trả lời nhé.{' '}
+              <button type="button" onClick={onAskNickname} className="font-semibold text-[color:var(--yep-icon)] underline">Nhập biệt danh</button>
+            </div>
+          )}
           <div className="flex gap-2">
             <input className={field} value={text} maxLength={commentMax} required autoFocus aria-label="Câu trả lời"
               onChange={(e) => setText(e.target.value)} placeholder={`Trả lời ${c.nickname}...`} />
@@ -228,7 +220,9 @@ const YepCommentCard: React.FC<Props> = ({
           <div className="flex items-center justify-between gap-2">
             {hasLink
               ? <p className="text-xs text-[color:var(--yep-err)]">Trả lời không được chứa đường link.</p>
-              : <p className="text-[11px] text-[color:var(--yep-muted)]">Chỉ hiện biệt danh.</p>}
+              : nickname.trim()
+                ? <p className="text-[11px] text-[color:var(--yep-muted)] min-w-0 truncate">Trả lời với biệt danh <b className="text-[color:var(--yep-text)]">{nickname.trim()}</b></p>
+                : <span />}
             <button type="button" onClick={() => { setReplying(false); setText(''); setError(null); }}
               className="text-xs font-semibold text-[color:var(--yep-muted)] hover:underline">Huỷ</button>
           </div>
