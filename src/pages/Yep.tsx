@@ -53,6 +53,7 @@ const inviteNotice = (reg: YepRegistration): { kind: 'mail' | 'warn' | 'done'; t
   if (status === 'sent') return { kind: 'mail', text: `Vé của bạn đã được gửi tới email ${email}. Kiểm tra hộp thư (cả mục Spam / Quảng cáo) nhé!` };
   if (status === 'pending') return { kind: 'mail', text: `Đang gửi vé tới email ${email}...` };
   if (status === 'failed') return { kind: 'warn', text: `Đã lưu đăng ký nhưng chưa gửi được vé tới email ${email}. Bấm "Sửa đăng ký" → "Cập nhật đăng ký" để gửi lại, hoặc báo HCNS.` };
+  if (status === 'no_email' && reg.invite.bad_email) return { kind: 'warn', text: `Đã lưu đăng ký nhưng email trong hồ sơ của bạn (${reg.invite.bad_email}) sai định dạng nên chưa gửi được vé. Báo HCNS sửa email rồi bấm "Sửa đăng ký" → "Cập nhật đăng ký".` };
   if (status === 'no_email') return { kind: 'warn', text: 'Đã lưu đăng ký nhưng hồ sơ của bạn chưa có email nên chưa gửi được vé. Báo HCNS bổ sung email rồi bấm "Sửa đăng ký" → "Cập nhật đăng ký".' };
   return { kind: 'done', text: 'Đã ghi nhận bạn không tham gia YEP.' };
 };
@@ -413,7 +414,9 @@ const Yep: React.FC = () => {
                 <p className="text-xs text-[color:var(--yep-muted)]">
                   {me.invite_email
                     ? <>Đăng ký <b>Tham gia</b> xong, vé sẽ được gửi ngay tới email <b className="text-[color:var(--yep-text)]">{me.invite_email}</b>.</>
-                    : <>Hồ sơ của bạn chưa có email — báo HCNS bổ sung để nhận vé qua email.</>}
+                    : me.invite_email_invalid
+                      ? <>Email trong hồ sơ của bạn (<b className="text-[color:var(--yep-err)] break-all">{me.invite_email_invalid}</b>) sai định dạng — báo HCNS sửa để nhận vé qua email.</>
+                      : <>Hồ sơ của bạn chưa có email — báo HCNS bổ sung để nhận vé qua email.</>}
                 </p>
                 <div>
                   <div className="text-sm font-semibold text-[color:var(--yep-text)] mb-1.5">Vùng / Miền</div>

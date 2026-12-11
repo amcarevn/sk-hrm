@@ -37,6 +37,8 @@ export interface YepInvite {
   status_label: string;
   /** Email đã gửi tới (đã gửi) / sẽ gửi tới (chưa gửi); rỗng = hồ sơ chưa có email. */
   email: string;
+  /** Hồ sơ có email nhưng sai định dạng (vd gõ Telex ra chữ có dấu "nguyễn...@gmail.com") — HCNS sửa hồ sơ. */
+  bad_email?: string;
   sent_at: string | null;
 }
 
@@ -70,6 +72,8 @@ export interface YepMe {
   can_register: boolean;
   /** Email sẽ nhận vé (email cá nhân, không có thì email tài khoản); rỗng = hồ sơ chưa có email. */
   invite_email: string;
+  /** Email đang lưu trong hồ sơ nhưng sai định dạng (khi không có email hợp lệ nào). */
+  invite_email_invalid?: string;
   registration: YepRegistration | null;
   performances: YepPerformance[];
 }
@@ -113,7 +117,8 @@ export interface YepManageData {
   registrations: YepManagedRegistration[];
   performances: YepPerformance[];
   /** Số đăng ký theo trạng thái thư mời. */
-  invites: Record<YepInviteStatus, number>;
+  /** Đếm theo trạng thái thư mời; bad_email = trong số no_email, hồ sơ có email nhưng sai định dạng. */
+  invites: Record<YepInviteStatus, number> & { bad_email?: number };
 }
 
 export type YepEventInput = Partial<Omit<YepEvent, 'id' | 'prizes'> & { cultural_prizes: Record<string, string> }>;
