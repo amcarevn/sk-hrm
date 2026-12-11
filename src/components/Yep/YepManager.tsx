@@ -125,7 +125,7 @@ const YepManager: React.FC<{ event: YepEvent; onClose: (changed: boolean) => voi
       const res = await yepService.sendInvites();
       setData(res);
       setNotice(`Đang gửi vé cho ${res.queued} người (chạy nền, mỗi người vài giây) — bấm "Làm mới" sau ít phút để xem kết quả.`
-        + (res.no_email ? ` ${res.no_email} người chưa có email trong hồ sơ.` : ''));
+        + (res.no_email ? ` ${res.no_email} người chưa có email hợp lệ trong hồ sơ (thiếu hoặc sai định dạng).` : ''));
     }, 'Không gửi được');
   };
 
@@ -285,7 +285,8 @@ const YepManager: React.FC<{ event: YepEvent; onClose: (changed: boolean) => voi
                 <button onClick={load} disabled={busy} className="px-3 py-1.5 rounded-xl text-sm font-semibold text-gray-500 hover:bg-gray-50">Làm mới</button>
               </div>
               <p className="text-xs text-gray-500">
-                Vé qua email: {data.invites.sent} đã gửi · {data.invites.failed} gửi lỗi · {data.invites.no_email} hồ sơ chưa có email
+                Vé qua email: {data.invites.sent} đã gửi · {data.invites.failed} gửi lỗi · {data.invites.no_email - (data.invites.bad_email || 0)} hồ sơ chưa có email
+                {data.invites.bad_email ? ` · ${data.invites.bad_email} email hồ sơ sai định dạng` : ''}
                 {data.invites.pending ? ` · ${data.invites.pending} đang gửi` : ''}
               </p>
             </div>
@@ -313,6 +314,11 @@ const YepManager: React.FC<{ event: YepEvent; onClose: (changed: boolean) => voi
                           <>
                             <span className={`text-xs font-semibold rounded px-1.5 py-0.5 whitespace-nowrap ${INVITE_BADGE[r.invite.status]}`}>{r.invite.status_label}</span>
                             {r.invite.email && <div className="text-xs text-gray-500 mt-0.5 break-all">{r.invite.email}</div>}
+                            {r.invite.bad_email && (
+                              <div className="text-xs text-red-600 mt-0.5 break-all" title="Email trong hồ sơ sai định dạng — sửa hồ sơ rồi bấm gửi vé cho người chưa nhận">
+                                {r.invite.bad_email}
+                              </div>
+                            )}
                           </>
                         ) : <span className="text-xs text-gray-400">—</span>}
                       </td>
