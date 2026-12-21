@@ -329,6 +329,32 @@ const Approvals: React.FC = () => {
     }
   };
 
+  // Số giờ BE lưu cho đơn Tăng ca / Làm thêm giờ (`hours`) — đã làm tròn xuống mốc 30 phút theo
+  // quy định SK (hrm/overtime_rounding.py), là số được tính công. Giờ bắt đầu → kết thúc chỉ là
+  // thời gian thực tế NV khai, nên 18:00 → 19:01 hiện "1h 1p" dù chỉ được tính 1h.
+  // Chỉ đơn tính theo giờ (HOURS_BASED_TYPES ở BE) — Ca đêm / Live / Trực lưu `hours` = số buổi.
+  const HOURS_BASED_REGISTRATION_TYPES = ['OVERTIME', 'EXTRA_HOURS'];
+  const creditedHoursOf = (item: any) =>
+    HOURS_BASED_REGISTRATION_TYPES.includes((item?.registration_type || item?.event_type || '').toUpperCase())
+      ? formatCreditedHours(item.hours) : null;
+
+  const formatCreditedHours = (hours: unknown) => {
+    if (hours === null || hours === undefined || hours === '') return null;
+    const total = Math.round(Number(hours) * 60);
+    if (!Number.isFinite(total)) return null;
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    if (h > 0) return m > 0 ? `${h}h ${m}p` : `${h}h`;
+    return `${m}p`;
+  };
+
+  const registrationDurationLabel = (item: any) => {
+    const raw = calculateDuration(item.start_time, item.end_time);
+    const credited = creditedHoursOf(item);
+    if (raw && credited && raw !== credited) return `${raw} → tính ${credited}`;
+    return raw || credited;
+  };
+
   const deptOptions = [
     { value: '', label: 'Tất cả phòng ban' },
     // Đặt ngay đầu — dành cho người VỪA là QLTT VỪA có quyền HR/Admin (nếu
@@ -3099,9 +3125,9 @@ const Approvals: React.FC = () => {
                                                             {item.real_check_in ? item.real_check_in.substring(0, 5) : '--:--'} → {item.real_check_out ? item.real_check_out.substring(0, 5) : '--:--'}
                                                           </span>
                                                         )}
-                                                        {item._itemType === 'REGISTRATION' && calculateDuration(item.start_time, item.end_time) && (
+                                                        {item._itemType === 'REGISTRATION' && registrationDurationLabel(item) && (
                                                           <span className="text-xs font-medium text-primary-600 bg-primary-50 px-2 py-0.5 rounded border border-primary-100 w-fit">
-                                                            {calculateDuration(item.start_time, item.end_time)}
+                                                            {registrationDurationLabel(item)}
                                                           </span>
                                                         )}
                                                         {/* Đổi ca: hiện gọn "Ca cũ -> Ca mới" ngay ở bảng danh sách, không cần
@@ -3253,8 +3279,8 @@ const Approvals: React.FC = () => {
                                                     </div>
                                                     <p className="mt-0.5 text-xs text-gray-500 truncate">
                                                       {`${getDayOfWeek(item.attendance_date || item.registration_date || item.work_date || item.start_date || item.date)}, ${formatDate(item.attendance_date || item.registration_date || item.work_date || item.start_date || item.date)}`}
-                                                      {item._itemType === 'REGISTRATION' && calculateDuration(item.start_time, item.end_time)
-                                                        ? ` · ${calculateDuration(item.start_time, item.end_time)}` : ''}
+                                                      {item._itemType === 'REGISTRATION' && registrationDurationLabel(item)
+                                                        ? ` · ${registrationDurationLabel(item)}` : ''}
                                                       {item.employee_name ? ` · ${item.employee_name}` : ''}
                                                     </p>
                                                   </div>
@@ -3902,6 +3928,14 @@ const Approvals: React.FC = () => {
                                 <span className="text-sm font-bold text-gray-400 uppercase tracking-tight shrink-0 whitespace-nowrap">Khung thời gian</span>
                                 <span className="text-sm font-semibold text-primary-600 bg-primary-50 px-3 py-1.5 rounded-full border border-primary-100 whitespace-nowrap">
                                   {selectedExplanation.start_time?.substring(0, 5) || '??:??'} - {selectedExplanation.end_time?.substring(0, 5) || '??:??'}
+                                </span>
+                              </div>
+                            )}
+                            {selectedExplanation._itemType === 'REGISTRATION' && creditedHoursOf(selectedExplanation) && (
+                              <div className="flex justify-between items-center py-2.5 border-b border-gray-50 gap-4">
+                                <span className="text-sm font-bold text-gray-400 uppercase tracking-tight shrink-0 whitespace-nowrap">Số giờ tính công</span>
+                                <span className="text-sm font-semibold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-100 whitespace-nowrap">
+                                  {creditedHoursOf(selectedExplanation)}
                                 </span>
                               </div>
                             )}
