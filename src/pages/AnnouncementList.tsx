@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { hrmAPI } from '../utils/api';
+import { hrmAPI, departmentsAPI } from '../utils/api';
+import type { Department } from '../utils/api/types';
 import { useAuth } from '../contexts/AuthContext';
 import { SelectBox } from '../components/LandingLayout/SelectBox';
+import MultiSelect, { MultiSelectOption } from '../components/MultiSelect';
 import ConfirmDialog from '../components/ConfirmDialog';
 import FeedbackDialog from '../components/FeedbackDialog';
 import FilePreviewModal from '../components/Common/FilePreviewModal';
@@ -15,6 +17,7 @@ import {
   MegaphoneIcon,
   CalendarDaysIcon,
   UserIcon,
+  UserGroupIcon,
   ArrowUpTrayIcon,
 } from '@heroicons/react/24/outline';
 
@@ -74,6 +77,8 @@ const TYPE_BADGE: Record<string, string> = {
   OTHER:        'bg-gray-100 text-gray-600',
 };
 
+type RecipientMode = 'all' | 'departments';
+
 const EMPTY_FORM = {
   title: '',
   content: '',
@@ -82,6 +87,41 @@ const EMPTY_FORM = {
   effective_from: '',
   effective_to: '',
   is_active: 'true',
+  // Phòng ban nhận thông báo: mặc định tất cả phòng ban
+  recipient_mode: 'all' as RecipientMode,
+  department_ids: [] as string[],
+};
+
+/** Phòng ban xếp theo cây (phòng ban → bộ phận con thụt vào) để chọn nơi nhận thông báo. */
+const buildDepartmentOptions = (departments: Department[]): MultiSelectOption[] => {
+  const ids = new Set(departments.map(d => d.id));
+  const children = new Map<number | null, Department[]>();
+  departments.forEach(d => {
+    const parent = d.parent_department && ids.has(d.parent_department) ? d.parent_department : null;
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent)!.push(d);
+  });
+  const options: MultiSelectOption[] = [];
+  const visited = new Set<number>();
+  const walk = (parent: number | null, depth: number) => {
+    (children.get(parent) || [])
+      .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
+      .forEach(d => {
+        if (visited.has(d.id)) return;
+        visited.add(d.id);
+        options.push({ value: String(d.id), label: `${'— '.repeat(depth)}${d.name}` });
+        walk(d.id, depth + 1);
+      });
+  };
+  walk(null, 0);
+  return options;
+};
+
+/** Nơi nhận hiển thị trên thẻ / chi tiết thông báo. */
+const recipientText = (item: any) => {
+  if (item.apply_to_all) return 'Tất cả phòng ban';
+  const names: string[] = item.department_names || [];
+  return names.length > 0 ? names.join(', ') : 'Phạm vi giới hạn';
 };
 
 const formatDate = (d: string | null) => {
@@ -128,6 +168,9 @@ const AnnouncementList: React.FC = () => {
   const [existingAttachments, setExistingAttachments] = useState<{ id: number; file_name: string; file_url: string }[]>([]);
   const [removedAttachmentIds, setRemovedAttachmentIds] = useState<number[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [departmentOptions, setDepartmentOptions] = useState<MultiSelectOption[]>([]);
+  const [departmentsLoading, setDepartmentsLoading] = useState(false);
+  const [departmentError, setDepartmentError] = useState<string | null>(null);
 
   // ── Detail modal ──
   const [detailItem, setDetailItem] = useState<any | null>(null);
@@ -203,11 +246,25 @@ const AnnouncementList: React.FC = () => {
     return () => { document.body.style.overflow = ''; };
   }, [showModal, detailItem]);
 
+  // Danh sách phòng ban để chọn nơi nhận — chỉ tải khi mở form đăng / sửa (Admin, HCNS)
+  useEffect(() => {
+    if (!showModal || departmentOptions.length > 0) return;
+    let cancelled = false;
+    setDepartmentsLoading(true);
+    departmentsAPI
+      .list({ page_size: 500 })
+      .then(res => { if (!cancelled) setDepartmentOptions(buildDepartmentOptions(res.results || [])); })
+      .catch(() => { /* để trống: người dùng vẫn đăng được cho tất cả phòng ban */ })
+      .finally(() => setDepartmentsLoading(false));
+    return () => { cancelled = true; };
+  }, [showModal, departmentOptions.length]);
+
   // ── Modal helpers ──────────────────────────────────────────────────────────
 
   const openCreate = () => {
     setEditingItem(null);
     setFormData({ ...EMPTY_FORM });
+    setDepartmentError(null);
     setAttachmentFiles([]);
     setExistingAttachments([]);
     setRemovedAttachmentIds([]);
@@ -224,7 +281,10 @@ const AnnouncementList: React.FC = () => {
       effective_from: item.effective_from ? item.effective_from.slice(0, 10) : '',
       effective_to: item.effective_to ? item.effective_to.slice(0, 10) : '',
       is_active: item.is_active ? 'true' : 'false',
+      recipient_mode: item.apply_to_all ? 'all' : 'departments',
+      department_ids: item.apply_to_all ? [] : (item.departments || []).map((id: number) => String(id)),
     });
+    setDepartmentError(null);
     setAttachmentFiles([]);
     setExistingAttachments(item.attachments || []);
     setRemovedAttachmentIds([]);
@@ -259,6 +319,13 @@ const AnnouncementList: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.title.trim() || !formData.content.trim() || !formData.effective_from) return;
+    const toDepartments = formData.recipient_mode === 'departments';
+    // Thông báo cũ giới hạn theo vị trí / nhân viên (đặt ở trang quản trị), chưa có phòng ban → backend tự kiểm tra
+    const legacyScope = !!editingItem && !editingItem.apply_to_all && !(editingItem.departments || []).length;
+    if (toDepartments && formData.department_ids.length === 0 && !legacyScope) {
+      setDepartmentError('Chọn ít nhất 1 phòng ban nhận thông báo, hoặc chọn "Tất cả phòng ban".');
+      return;
+    }
     try {
       setSubmitting(true);
       const fd = new FormData();
@@ -269,6 +336,8 @@ const AnnouncementList: React.FC = () => {
       fd.append('effective_from', formData.effective_from);
       if (formData.effective_to) fd.append('effective_to', formData.effective_to);
       fd.append('is_active', formData.is_active);
+      fd.append('apply_to_all', toDepartments ? 'false' : 'true');
+      if (toDepartments) formData.department_ids.forEach(id => fd.append('departments', id));
       attachmentFiles.forEach(f => fd.append('attachments', f));
       removedAttachmentIds.forEach(id => fd.append('remove_attachment_ids', String(id)));
 
@@ -285,10 +354,13 @@ const AnnouncementList: React.FC = () => {
         title: editingItem ? 'Cập nhật thông báo thành công!' : 'Đăng thông báo thành công!',
       });
     } catch (err: any) {
+      const data = err.response?.data;
+      const deptMsg = Array.isArray(data?.departments) ? data.departments[0] : data?.departments;
+      if (deptMsg) setDepartmentError(String(deptMsg));
       setFeedback({
         open: true, variant: 'error',
         title: 'Có lỗi xảy ra',
-        message: err.response?.data?.detail || err.message || 'Lỗi không xác định',
+        message: data?.detail || deptMsg || err.message || 'Lỗi không xác định',
       });
     } finally {
       setSubmitting(false);
@@ -457,7 +529,7 @@ const AnnouncementList: React.FC = () => {
                   )}
 
                   <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between gap-3 flex-wrap">
-                    <div className="flex items-center gap-4 text-xs text-gray-400">
+                    <div className="flex items-center gap-x-4 gap-y-1 flex-wrap min-w-0 text-xs text-gray-400">
                       <span className="flex items-center gap-1">
                         <CalendarDaysIcon className="h-3.5 w-3.5" />
                         {formatDate(item.effective_from)}{item.effective_to ? ` – ${formatDate(item.effective_to)}` : ''}
@@ -466,6 +538,12 @@ const AnnouncementList: React.FC = () => {
                         <span className="flex items-center gap-1">
                           <UserIcon className="h-3.5 w-3.5" />
                           {item.created_by_name}
+                        </span>
+                      )}
+                      {!item.apply_to_all && (
+                        <span className="flex items-center gap-1 min-w-0" title={`Nơi nhận: ${recipientText(item)}`}>
+                          <UserGroupIcon className="h-3.5 w-3.5 flex-shrink-0" />
+                          <span className="truncate max-w-[16rem]">{recipientText(item)}</span>
                         </span>
                       )}
                     </div>
@@ -565,8 +643,8 @@ const AnnouncementList: React.FC = () => {
                       </p>
                     </div>
                     <div>
-                      <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wide">Áp dụng cho</span>
-                      <p className="text-sm font-semibold text-gray-900 mt-0.5">{detailItem.apply_to_all ? 'Toàn công ty' : 'Phạm vi giới hạn'}</p>
+                      <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wide">Phòng ban nhận</span>
+                      <p className="text-sm font-semibold text-gray-900 mt-0.5">{recipientText(detailItem)}</p>
                     </div>
                     {detailItem.created_by_name && (
                       <div>
@@ -710,6 +788,61 @@ const AnnouncementList: React.FC = () => {
                     onChange={(v) => setFormData(p => ({ ...p, announcement_type: v }))} />
                   <SelectBox<string> label="Mức độ ưu tiên" value={formData.priority} options={PRIORITY_FORM_OPTIONS}
                     onChange={(v) => setFormData(p => ({ ...p, priority: v }))} />
+                </div>
+
+                {/* Recipients — phòng ban nhận thông báo */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">Phòng ban nhận thông báo</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {([
+                      { value: 'all', label: 'Tất cả phòng ban' },
+                      { value: 'departments', label: 'Chọn phòng ban' },
+                    ] as { value: RecipientMode; label: string }[]).map(opt => {
+                      const active = formData.recipient_mode === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            setFormData(p => ({ ...p, recipient_mode: opt.value }));
+                            setDepartmentError(null);
+                          }}
+                          className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                            active
+                              ? 'border-primary-500 bg-primary-50 text-primary-700'
+                              : 'border-gray-200 bg-white text-gray-600 hover:border-primary-300'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {formData.recipient_mode === 'departments' && (
+                    <div className="mt-2">
+                      <MultiSelect
+                        options={departmentOptions}
+                        value={formData.department_ids}
+                        onChange={(values) => {
+                          setFormData(p => ({ ...p, department_ids: values }));
+                          if (values.length > 0) setDepartmentError(null);
+                        }}
+                        placeholder="Chọn phòng ban nhận thông báo..."
+                        searchPlaceholder="Tìm phòng ban..."
+                        loading={departmentsLoading}
+                        maxDisplayItems={4}
+                        className="w-full text-sm"
+                      />
+                      {departmentError ? (
+                        <p className="text-xs text-red-500 mt-1.5">{departmentError}</p>
+                      ) : (
+                        <p className="text-xs text-gray-400 mt-1.5">
+                          Chỉ nhân viên thuộc các phòng ban đã chọn (kể cả bộ phận trực thuộc) mới xem được thông báo.
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Status */}
