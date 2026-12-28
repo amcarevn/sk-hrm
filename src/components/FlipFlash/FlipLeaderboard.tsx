@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { TrophyIcon } from '@heroicons/react/24/solid';
 import {
   type FlipRound,
+  type FlipRules,
   type Leaderboard,
   flipErrorMessage,
   flipFlashService,
@@ -10,12 +11,13 @@ import {
 } from '../../services/flipFlash.service';
 import Pagination from '../Pagination';
 
-/** Bảng xếp hạng từng vòng (Tuần 1–4, Chung kết). HCNS SK 2026-11-30: không cho loại / xoá kết quả (bỏ nút Loại;
+/** Bảng xếp hạng từng vòng (các tuần + Chung kết, theo luật của đợt). HCNS SK 2026-11-30: không cho loại / xoá kết quả (bỏ nút Loại;
  *  thời gian hoàn thành sửa trong Django admin). Admin / HCNS vẫn thấy + "Khôi phục" kết quả đã bị loại từ trước. */
 
 interface Props {
   seasonId: number;
   rounds: FlipRound[];
+  rules: FlipRules;
   initialRound: number;
   myCode: string | null;
   isManager: boolean;
@@ -28,7 +30,7 @@ const PAGE_SIZE = 20;
 
 const medal = (rank: number | null) => (rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : null);
 
-const FlipLeaderboard: React.FC<Props> = ({ seasonId, rounds, initialRound, myCode, isManager, refreshKey, onChanged }) => {
+const FlipLeaderboard: React.FC<Props> = ({ seasonId, rounds, rules, initialRound, myCode, isManager, refreshKey, onChanged }) => {
   const [round, setRound] = useState(initialRound);
   const [data, setData] = useState<Leaderboard | null>(null);
   const [loading, setLoading] = useState(true);
@@ -84,8 +86,11 @@ const FlipLeaderboard: React.FC<Props> = ({ seasonId, rounds, initialRound, myCo
   const current = rounds.find((r) => r.round_no === round);
   // Cột thao tác chỉ còn nút "Khôi phục" cho kết quả đã bị loại từ trước → không có thì ẩn cột.
   const showActions = isManager && !!data?.rows.some((r) => r.status === 'DISQUALIFIED');
-  // Vòng đang chạy: người sẽ nhận giải nếu tuần kết thúc lúc này (đã bỏ qua người thắng các tuần trước).
-  const leaderAttempt = current?.status === 'ongoing' ? current.leader?.attempt_id : undefined;
+  const isFinal = round === rules.final_round;
+  // Luật 2: các tuần vòng loại đánh dấu những người giữ suất chung kết (final_slot) thay cho "Đang dẫn đầu".
+  const slotWeek = !rules.weekly_prize && !isFinal;
+  // Vòng đang chạy: người sẽ nhận giải nếu vòng kết thúc lúc này (đã bỏ qua người thắng các tuần trước).
+  const leaderAttempt = current?.status === 'ongoing' && !slotWeek ? current.leader?.attempt_id : undefined;
 
   return (
     <section ref={sectionRef} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 space-y-3 scroll-mt-4">
@@ -110,7 +115,8 @@ const FlipLeaderboard: React.FC<Props> = ({ seasonId, rounds, initialRound, myCo
         <p className="text-xs text-gray-500">
           {formatRange(current.start, current.end, true)} ·{' '}
           {current.status === 'ongoing' ? 'Đang diễn ra' : current.status === 'upcoming' ? 'Chưa bắt đầu' : 'Đã kết thúc'}
-          {current.round_no < rounds.length && ' · Giải tuần dành cho người nhanh nhất chưa thắng tuần nào trước đó'}
+          {!isFinal && (rules.weekly_prize ? ' · Giải tuần dành cho người nhanh nhất chưa thắng tuần nào trước đó'
+            : ` · ${rules.slots_per_week} người nhanh nhất chưa có suất sẽ vào chung kết`)}
         </p>
       )}
 
@@ -153,14 +159,21 @@ const FlipLeaderboard: React.FC<Props> = ({ seasonId, rounds, initialRound, myCo
                         {r.full_name}
                         {r.is_winner && (
                           <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-700 bg-amber-100 rounded px-1.5 py-0.5">
-                            <TrophyIcon className="h-3 w-3" /> {current?.round_no === rounds.length ? 'Vô địch' : 'Giải tuần'}
+                            <TrophyIcon className="h-3 w-3" /> {isFinal ? 'Vô địch' : 'Giải tuần'}
+                          </span>
+                        )}
+                        {slotWeek && r.final_slot && (
+                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 rounded px-1.5 py-0.5">
+                            {current?.status === 'ended' ? 'Vào chung kết' : 'Đang giữ suất'}
                           </span>
                         )}
                         {r.attempt_id === leaderAttempt && (
                           <span className="text-[10px] font-bold text-amber-700 border border-amber-300 rounded px-1.5 py-0.5">Đang dẫn đầu</span>
                         )}
                         {r.is_previous_winner && (
-                          <span className="text-[10px] font-semibold text-gray-500 bg-gray-100 rounded px-1.5 py-0.5">Đã thắng tuần trước</span>
+                          <span className="text-[10px] font-semibold text-gray-500 bg-gray-100 rounded px-1.5 py-0.5">
+                            {rules.weekly_prize ? 'Đã thắng tuần trước' : 'Đã có suất chung kết'}
+                          </span>
                         )}
                         {mine && <span className="text-[10px] font-semibold text-primary-700 bg-primary-100 rounded px-1.5 py-0.5">Bạn</span>}
                       </div>

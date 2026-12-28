@@ -81,7 +81,9 @@ const FlipSeasonManager: React.FC<{ config: FlipConfig | null; onClose: (changed
 
         <div className="p-5 space-y-4">
           <p className="text-xs text-gray-500">
-            Mỗi đợt 4 tuần tính từ ngày bắt đầu: Tuần 1–3 từ thứ Hai đến Chủ nhật, Tuần 4 từ thứ Hai đến thứ Bảy, và Vòng chung kết vào Chủ nhật của Tuần 4 cho những người thắng tuần.
+            {config?.rules && !config.rules.weekly_prize
+              ? `Mỗi đợt 4 tuần tính từ ngày bắt đầu: Tuần 1–${config.rules.week_rounds} (thứ Hai – Chủ nhật) là vòng loại, hết mỗi tuần ${config.rules.slots_per_week} người nhanh nhất chưa có suất vào chung kết; Tuần ${config.rules.final_round} (thứ Hai – Chủ nhật) là Vòng chung kết, người nhanh nhất là Vô địch.`
+              : 'Mỗi đợt 4 tuần tính từ ngày bắt đầu: Tuần 1–3 từ thứ Hai đến Chủ nhật, Tuần 4 từ thứ Hai đến thứ Bảy, và Vòng chung kết vào Chủ nhật của Tuần 4 cho những người thắng tuần.'}{' '}
             Không đổi được ngày bắt đầu / số thẻ khi đợt đã có người chơi. Xoá đợt đã có người chơi sẽ xoá luôn mọi kết quả.
           </p>
           {error && <p className="text-sm text-red-600">{error}</p>}

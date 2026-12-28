@@ -33,7 +33,28 @@ export interface FlipRound {
   player_count: number;
   winner: FlipEntry | null;
   leader: FlipEntry | null;
+  /** Người lấy được suất chung kết ở tuần này (chỉ khi tuần đã kết thúc). */
+  qualifiers?: FlipEntry[];
 }
+
+/** Luật của 1 đợt (backend hrm/flip_flash.py `Rules`). Luật 1: đợt T12/2026; luật 2: từ đợt sau (HCNS SK 2026-12-28). */
+export interface FlipRules {
+  version: number;
+  /** Số tuần xét suất chung kết (vòng 1..week_rounds); chung kết = vòng final_round. */
+  week_rounds: number;
+  final_round: number;
+  /** Số ngày của vòng chung kết (luật 1: 1 ngày Chủ nhật; luật 2: cả tuần 4). */
+  final_days: number;
+  /** Số suất chung kết mỗi tuần (người đã có suất nhường cho người kế tiếp). */
+  slots_per_week: number;
+  /** Có giải tuần (luật 1) hay chỉ vô địch có giải (luật 2). */
+  weekly_prize: boolean;
+}
+
+/** Luật 1 — dùng khi backend chưa trả `rules` (bản cũ). */
+export const RULES_V1: FlipRules = {
+  version: 1, week_rounds: 4, final_round: 5, final_days: 1, slots_per_week: 1, weekly_prize: true,
+};
 
 export interface FlipAttemptState {
   id: number;
@@ -60,6 +81,8 @@ export interface FlipAttemptState {
 export interface FlipConfig {
   week_rounds: number;
   final_round: number;
+  /** Luật áp cho đợt tạo mới. */
+  rules?: FlipRules;
   max_play_seconds: number;
   symbol_count: number;
   min_side: number;
@@ -80,6 +103,7 @@ export interface FlipOverview {
     rows: number;
     cols: number;
     status: PhaseStatus;
+    rules?: FlipRules;
     current_round: number | null;
     rounds: FlipRound[];
     finalists: FlipEntry[];
@@ -108,7 +132,10 @@ export interface LeaderboardRow extends FlipEntry {
   rank: number | null;
   status: AttemptStatus;
   is_winner: boolean;
+  /** Đã có suất chung kết (luật 1: đã thắng) ở tuần trước vòng này. */
   is_previous_winner: boolean;
+  /** Đang giữ suất chung kết của tuần này (tuần đang chạy = tạm tính). */
+  final_slot?: boolean;
   disqualified_reason?: string;
 }
 

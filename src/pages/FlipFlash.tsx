@@ -9,6 +9,8 @@ import {
   type FlipEntry,
   type FlipOverview,
   type FlipRound,
+  type FlipRules,
+  RULES_V1,
   flipErrorMessage,
   flipFlashService,
   formatDay,
@@ -17,9 +19,11 @@ import {
 } from '../services/flipFlash.service';
 
 /**
- * Minigame Flip Flash – Memory Challenge (HCNS SK 2026-11-26).
- * Mỗi đợt: Tuần 1–3 (T2–CN), Tuần 4 (T2–T7) + Chung kết vào Chủ nhật tuần 4 cho người thắng tuần. Mỗi người chơi 1 lượt / vòng; nhanh nhất thắng.
- * Luật & tính giải ở backend (hrm/flip_flash.py) — trang chỉ hiển thị.
+ * Minigame Flip Flash – Memory Challenge (HCNS SK 2026-11-26). Mỗi người chơi 1 lượt / vòng; nhanh nhất thắng.
+ * Luật theo từng đợt (`season.rules`, backend hrm/flip_flash.py) — trang chỉ hiển thị:
+ * - Luật 2 (từ đợt sau T12/2026, HCNS SK 2026-12-28): Tuần 1–3 vòng loại, mỗi tuần 5 người nhanh nhất chưa có suất
+ *   vào chung kết; Tuần 4 (T2–CN) là chung kết; chỉ vô địch có giải.
+ * - Luật 1 (đợt T12/2026): Tuần 1–3 (T2–CN), Tuần 4 (T2–T7), người thắng tuần vào chung kết Chủ nhật tuần 4.
  */
 
 const statusText: Record<string, string> = { upcoming: 'Sắp tới', ongoing: 'Đang diễn ra', ended: 'Đã kết thúc' };
@@ -31,7 +35,25 @@ const Person: React.FC<{ e: FlipEntry; muted?: boolean }> = ({ e, muted }) => (
   </div>
 );
 
-const RoundCard: React.FC<{ r: FlipRound; current: boolean }> = ({ r, current }) => (
+/** Vòng loại của luật không có giải tuần: thẻ vòng hiện những người lấy được suất chung kết. */
+const Qualifiers: React.FC<{ r: FlipRound }> = ({ r }) => {
+  const list = r.qualifiers || [];
+  if (r.status === 'ongoing' && r.leader) {
+    return <div><div className="text-[10px] uppercase tracking-wide text-gray-400">Đang dẫn đầu</div><Person e={r.leader} /></div>;
+  }
+  if (r.status !== 'ended') return <div className="text-xs text-gray-400">{r.status === 'ongoing' ? 'Chưa ai hoàn thành' : '—'}</div>;
+  if (!list.length) return <div className="text-xs text-gray-400">Không có ai vào chung kết</div>;
+  return (
+    <div>
+      <div className="text-[10px] uppercase tracking-wide text-gray-400">Vào chung kết ({list.length})</div>
+      <ul className="text-xs text-gray-800 space-y-0.5">
+        {list.map((e) => <li key={e.attempt_id} className="truncate" title={`${e.full_name} (${e.employee_code})`}>{e.full_name}</li>)}
+      </ul>
+    </div>
+  );
+};
+
+const RoundCard: React.FC<{ r: FlipRound; current: boolean; rules: FlipRules }> = ({ r, current, rules }) => (
   <div data-current={current} className={`shrink-0 w-44 sm:w-auto rounded-xl border p-3 ${current ? 'border-primary-300 bg-primary-50' : 'border-gray-100 bg-white'}`}>
     <div className="flex items-center justify-between gap-2">
       <span className="text-sm font-bold text-gray-900">{r.label}</span>
@@ -39,7 +61,7 @@ const RoundCard: React.FC<{ r: FlipRound; current: boolean }> = ({ r, current })
         : r.status === 'ended' ? 'bg-gray-100 text-gray-600' : 'bg-sky-50 text-sky-700'}`}>{statusText[r.status]}</span>
     </div>
     <div className="text-xs text-gray-500 mb-2">{formatRange(r.start, r.end)}</div>
-    {r.winner ? (
+    {!rules.weekly_prize && r.round_no < rules.final_round ? <Qualifiers r={r} /> : r.winner ? (
       <div className="flex items-start gap-1.5"><TrophyIcon className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" /><Person e={r.winner} /></div>
     ) : r.leader ? (
       <div><div className="text-[10px] uppercase tracking-wide text-gray-400">Đang dẫn đầu</div><Person e={r.leader} /></div>
@@ -51,22 +73,36 @@ const RoundCard: React.FC<{ r: FlipRound; current: boolean }> = ({ r, current })
 
 const Rules: React.FC<{ overview: FlipOverview }> = ({ overview }) => {
   const s = overview.season;
+  const rules = s?.rules || RULES_V1;
+  const final = s?.rounds.find((r) => r.round_no === rules.final_round);
   const minutes = Math.round(overview.config.max_play_seconds / 60);
   return (
     <details className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 group" open>
       <summary className="text-sm font-bold text-gray-900 cursor-pointer select-none">Luật chơi</summary>
       <ul className="mt-3 space-y-1.5 text-sm text-gray-600 list-disc pl-5">
-        <li>Mỗi nhân sự chơi <b>1 lượt mỗi tuần</b> (tính theo mã nhân viên).</li>
+        <li>Mỗi nhân sự chơi <b>1 lượt mỗi vòng</b> (tính theo mã nhân viên).</li>
         <li>Bàn chơi có {s ? `${s.rows * s.cols} thẻ (${s.rows * s.cols / 2} cặp)` : 'các thẻ'} úp xuống. Mỗi lượt lật 2 thẻ:
           giống nhau thì giữ mở, khác nhau thì tự úp lại.</li>
         <li>Tìm hết các cặp để hoàn thành. Đồng hồ chạy từ lần lật thẻ đầu tiên — tải lại trang hay thoát ra đồng hồ vẫn chạy,
           quá {minutes} phút là hết lượt.</li>
         <li>Xếp hạng theo thời gian, bằng nhau thì ai ít lượt hơn xếp trên.</li>
-        <li>Hết mỗi tuần, người nhanh nhất <b>chưa từng thắng tuần nào</b> trong đợt nhận giải tuần — người đã thắng vẫn chơi
-          và lên bảng xếp hạng bình thường.</li>
-        <li>Tuần 1–3 tính từ thứ Hai đến Chủ nhật; Tuần 4 từ thứ Hai đến thứ Bảy.</li>
-        <li><b>Chủ nhật của Tuần 4</b>{s ? ` (${formatDay(s.end_date)})` : ''} là <b>Vòng chung kết</b>, chỉ dành cho những
-          người thắng tuần — ai nhanh nhất là Vô địch.</li>
+        {rules.weekly_prize ? (
+          <>
+            <li>Hết mỗi tuần, người nhanh nhất <b>chưa từng thắng tuần nào</b> trong đợt nhận giải tuần — người đã thắng vẫn chơi
+              và lên bảng xếp hạng bình thường.</li>
+            <li>Tuần 1–3 tính từ thứ Hai đến Chủ nhật; Tuần 4 từ thứ Hai đến thứ Bảy.</li>
+            <li><b>Vòng chung kết</b>{final ? ` (${formatRange(final.start, final.end)})` : ''} chỉ dành cho những
+              người thắng tuần — ai nhanh nhất là Vô địch.</li>
+          </>
+        ) : (
+          <>
+            <li>Tuần 1–{rules.week_rounds} (thứ Hai – Chủ nhật) là vòng loại: hết mỗi tuần, <b>{rules.slots_per_week} người nhanh nhất
+              chưa có suất</b> được vào chung kết. Người đã có suất vẫn chơi và lên bảng xếp hạng, suất nhường cho người kế tiếp.</li>
+            <li><b>Tuần {rules.final_round} là Vòng chung kết</b>{final ? ` (${formatRange(final.start, final.end)})` : ''}, chỉ dành cho
+              những người có suất — chơi 1 lượt vào ngày bất kỳ trong tuần.</li>
+            <li>Không có giải tuần: <b>người nhanh nhất vòng chung kết là Vô địch</b> và nhận giải.</li>
+          </>
+        )}
       </ul>
     </details>
   );
@@ -189,10 +225,11 @@ const FlipFlash: React.FC = () => {
   useEffect(load, [load]);
 
   const season = overview?.season;
+  const rules = season?.rules || RULES_V1;
   const lastEnded = season ? [...season.rounds].reverse().find((r) => r.status === 'ended')?.round_no : undefined;
   const initialRound = season?.current_round || lastEnded || 1;
 
-  // Điện thoại: dải Tuần 1–4 + Chung kết cuộn ngang → đưa vòng đang diễn ra vào giữa khung nhìn.
+  // Điện thoại: dải các tuần + Chung kết cuộn ngang → đưa vòng đang diễn ra vào giữa khung nhìn.
   const stripRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const strip = stripRef.current;
@@ -210,7 +247,10 @@ const FlipFlash: React.FC = () => {
         </div>
         <div className="flex-1 min-w-0">
           <h1 className="text-xl font-bold text-gray-900">Flip Flash – Memory Challenge</h1>
-          <p className="text-sm text-gray-500">Lật thẻ tìm cặp — ai nhanh nhất tuần sẽ vào chung kết cuối đợt.</p>
+          <p className="text-sm text-gray-500">
+            {rules.weekly_prize ? 'Lật thẻ tìm cặp — ai nhanh nhất tuần sẽ vào chung kết cuối đợt.'
+              : `Lật thẻ tìm cặp — top ${rules.slots_per_week} mỗi tuần vào chung kết, nhanh nhất chung kết là Vô địch.`}
+          </p>
         </div>
         {overview && overview.seasons.length > 1 && (
           <select value={season?.id || ''} onChange={(e) => setSeasonId(Number(e.target.value) || undefined)}
@@ -251,8 +291,9 @@ const FlipFlash: React.FC = () => {
             )}
           </section>
 
-          <div ref={stripRef} className="relative flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 sm:grid sm:grid-cols-5 sm:overflow-visible">
-            {season.rounds.map((r) => <RoundCard key={r.round_no} r={r} current={r.round_no === season.current_round} />)}
+          <div ref={stripRef} className={`relative flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 sm:grid ${
+            season.rounds.length === 4 ? 'sm:grid-cols-4' : 'sm:grid-cols-5'} sm:overflow-visible`}>
+            {season.rounds.map((r) => <RoundCard key={r.round_no} r={r} rules={rules} current={r.round_no === season.current_round} />)}
           </div>
 
           {season.finalists.length > 0 && (
@@ -266,7 +307,7 @@ const FlipFlash: React.FC = () => {
               <PlayPanel overview={overview} onChanged={load} />
               <Rules overview={overview} />
             </div>
-            <FlipLeaderboard seasonId={season.id} rounds={season.rounds} initialRound={initialRound}
+            <FlipLeaderboard seasonId={season.id} rounds={season.rounds} rules={rules} initialRound={initialRound}
               myCode={overview.me?.employee_code || null} isManager={overview.is_manager}
               refreshKey={refreshKey} onChanged={load} />
           </div>
