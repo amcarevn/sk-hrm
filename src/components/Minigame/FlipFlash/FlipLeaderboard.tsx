@@ -4,12 +4,10 @@ import {
   type FlipRound,
   type FlipRules,
   type Leaderboard,
-  flipErrorMessage,
   flipFlashService,
-  formatRange,
-  formatDuration,
-} from '../../services/flipFlash.service';
-import Pagination from '../Pagination';
+} from '../../../services/flipFlash.service';
+import { formatDuration, formatRange, minigameErrorMessage } from '../../../services/minigame';
+import Pagination from '../../Pagination';
 
 /** Bảng xếp hạng từng vòng (các tuần + Chung kết, theo luật của đợt). HCNS SK 2026-11-30: không cho loại / xoá kết quả (bỏ nút Loại;
  *  thời gian hoàn thành sửa trong Django admin). Admin / HCNS vẫn thấy + "Khôi phục" kết quả đã bị loại từ trước. */
@@ -52,7 +50,7 @@ const FlipLeaderboard: React.FC<Props> = ({ seasonId, rounds, rules, initialRoun
         setError(null);
       })
       .catch((err) => {
-        if (alive) setError(flipErrorMessage(err, 'Không tải được bảng xếp hạng'));
+        if (alive) setError(minigameErrorMessage(err, 'Không tải được bảng xếp hạng'));
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -65,7 +63,7 @@ const FlipLeaderboard: React.FC<Props> = ({ seasonId, rounds, rules, initialRoun
       await flipFlashService.reinstate(attemptId);
       onChanged();
     } catch (err) {
-      window.alert(flipErrorMessage(err, 'Không khôi phục được'));
+      window.alert(minigameErrorMessage(err, 'Không khôi phục được'));
     }
   };
 

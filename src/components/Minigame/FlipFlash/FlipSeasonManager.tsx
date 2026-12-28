@@ -5,10 +5,9 @@ import {
   type FlipConfig,
   type FlipSeason,
   type FlipSeasonInput,
-  flipErrorMessage,
   flipFlashService,
-  formatDay,
-} from '../../services/flipFlash.service';
+} from '../../../services/flipFlash.service';
+import { formatDay, minigameErrorMessage } from '../../../services/minigame';
 
 /** Admin / HCNS: tạo / sửa / xoá đợt Flip Flash. Mọi kiểm tra (thứ Hai, trùng lịch, số thẻ) do backend làm. */
 
@@ -22,7 +21,7 @@ const FlipSeasonManager: React.FC<{ config: FlipConfig | null; onClose: (changed
   const [changed, setChanged] = useState(false);
 
   const load = () => {
-    flipFlashService.seasons().then(setSeasons).catch((err) => setError(flipErrorMessage(err, 'Không tải được danh sách đợt')));
+    flipFlashService.seasons().then(setSeasons).catch((err) => setError(minigameErrorMessage(err, 'Không tải được danh sách đợt')));
   };
   useEffect(load, []);
 
@@ -36,7 +35,7 @@ const FlipSeasonManager: React.FC<{ config: FlipConfig | null; onClose: (changed
       setChanged(true);
       load();
     } catch (err) {
-      setError(flipErrorMessage(err, 'Không lưu được đợt'));
+      setError(minigameErrorMessage(err, 'Không lưu được đợt'));
     } finally {
       setBusy(false);
     }
@@ -63,7 +62,7 @@ const FlipSeasonManager: React.FC<{ config: FlipConfig | null; onClose: (changed
       setChanged(true);
       load();
     } catch (err) {
-      setError(flipErrorMessage(err, 'Không xoá được đợt'));
+      setError(minigameErrorMessage(err, 'Không xoá được đợt'));
     }
   };
 

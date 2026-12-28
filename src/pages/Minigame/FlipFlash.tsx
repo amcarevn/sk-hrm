@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Cog6ToothIcon, PuzzlePieceIcon } from '@heroicons/react/24/outline';
+import { Cog6ToothIcon } from '@heroicons/react/24/outline';
 import { TrophyIcon } from '@heroicons/react/24/solid';
-import FlipBoard from '../components/FlipFlash/FlipBoard';
-import FlipLeaderboard from '../components/FlipFlash/FlipLeaderboard';
-import FlipSeasonManager from '../components/FlipFlash/FlipSeasonManager';
+import FlipBoard from '../../components/Minigame/FlipFlash/FlipBoard';
+import FlipLeaderboard from '../../components/Minigame/FlipFlash/FlipLeaderboard';
+import FlipSeasonManager from '../../components/Minigame/FlipFlash/FlipSeasonManager';
+import MinigameHeader from '../../components/Minigame/MinigameHeader';
+import type { MinigameDef } from '../../components/Minigame/games';
 import {
   type FlipAttemptState,
   type FlipEntry,
@@ -11,12 +13,9 @@ import {
   type FlipRound,
   type FlipRules,
   RULES_V1,
-  flipErrorMessage,
   flipFlashService,
-  formatDay,
-  formatDuration,
-  formatRange,
-} from '../services/flipFlash.service';
+} from '../../services/flipFlash.service';
+import { MINIGAME_STATUS_TEXT as statusText, formatDay, formatDuration, formatRange, minigameErrorMessage } from '../../services/minigame';
 
 /**
  * Minigame Flip Flash – Memory Challenge (HCNS SK 2026-11-26). Mỗi người chơi 1 lượt / vòng; nhanh nhất thắng.
@@ -25,8 +24,6 @@ import {
  *   vào chung kết; Tuần 4 (T2–CN) là chung kết; chỉ vô địch có giải.
  * - Luật 1 (đợt T12/2026): Tuần 1–3 (T2–CN), Tuần 4 (T2–T7), người thắng tuần vào chung kết Chủ nhật tuần 4.
  */
-
-const statusText: Record<string, string> = { upcoming: 'Sắp tới', ongoing: 'Đang diễn ra', ended: 'Đã kết thúc' };
 
 const Person: React.FC<{ e: FlipEntry; muted?: boolean }> = ({ e, muted }) => (
   <div className={muted ? 'text-gray-500' : 'text-gray-900'}>
@@ -123,7 +120,7 @@ const PlayPanel: React.FC<{ overview: FlipOverview; onChanged: () => void }> = (
     try {
       setAttempt(await flipFlashService.play());
     } catch (err) {
-      setError(flipErrorMessage(err, 'Không mở được lượt chơi'));
+      setError(minigameErrorMessage(err, 'Không mở được lượt chơi'));
     } finally {
       setStarting(false);
     }
@@ -206,7 +203,8 @@ const PlayPanel: React.FC<{ overview: FlipOverview; onChanged: () => void }> = (
   );
 };
 
-const FlipFlash: React.FC = () => {
+/** Trang con của Minigame (/dashboard/minigame/flip-flash) — `game` từ danh sách components/Minigame/games.ts. */
+const FlipFlash: React.FC<{ game: MinigameDef }> = ({ game }) => {
   const [overview, setOverview] = useState<FlipOverview | null>(null);
   const [seasonId, setSeasonId] = useState<number | undefined>();
   const [error, setError] = useState<string | null>(null);
@@ -220,7 +218,7 @@ const FlipFlash: React.FC = () => {
         setError(null);
         setRefreshKey((k) => k + 1);
       })
-      .catch((err) => setError(flipErrorMessage(err, 'Không tải được Flip Flash')));
+      .catch((err) => setError(minigameErrorMessage(err, 'Không tải được Flip Flash')));
   }, [seasonId]);
   useEffect(load, [load]);
 
@@ -241,30 +239,25 @@ const FlipFlash: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="h-10 w-10 bg-primary-100 text-primary-600 rounded-xl flex items-center justify-center">
-          <PuzzlePieceIcon className="h-6 w-6" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <h1 className="text-xl font-bold text-gray-900">Flip Flash – Memory Challenge</h1>
-          <p className="text-sm text-gray-500">
-            {rules.weekly_prize ? 'Lật thẻ tìm cặp — ai nhanh nhất tuần sẽ vào chung kết cuối đợt.'
-              : `Lật thẻ tìm cặp — top ${rules.slots_per_week} mỗi tuần vào chung kết, nhanh nhất chung kết là Vô địch.`}
-          </p>
-        </div>
-        {overview && overview.seasons.length > 1 && (
-          <select value={season?.id || ''} onChange={(e) => setSeasonId(Number(e.target.value) || undefined)}
-            className="px-3 py-2 border border-gray-200 rounded-xl text-sm bg-white">
-            {overview.seasons.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-        )}
-        {overview?.is_manager && (
-          <button onClick={() => setShowManager(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 hover:bg-gray-50">
-            <Cog6ToothIcon className="h-4 w-4" /> Quản lý đợt
-          </button>
-        )}
-      </div>
+      <MinigameHeader backToHub icon={game.emoji} title={game.name}
+        subtitle={rules.weekly_prize ? 'Lật thẻ tìm cặp — ai nhanh nhất tuần sẽ vào chung kết cuối đợt.'
+          : `Lật thẻ tìm cặp — top ${rules.slots_per_week} mỗi tuần vào chung kết, nhanh nhất chung kết là Vô địch.`}
+        actions={(
+          <>
+            {overview && overview.seasons.length > 1 && (
+              <select value={season?.id || ''} onChange={(e) => setSeasonId(Number(e.target.value) || undefined)}
+                className="px-3 py-2 border border-gray-200 rounded-xl text-sm bg-white">
+                {overview.seasons.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            )}
+            {overview?.is_manager && (
+              <button onClick={() => setShowManager(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                <Cog6ToothIcon className="h-4 w-4" /> Quản lý đợt
+              </button>
+            )}
+          </>
+        )} />
 
       {error && <p className="text-sm text-red-600">{error}</p>}
       {!overview && !error && <p className="text-sm text-gray-500">Đang tải...</p>}

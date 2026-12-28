@@ -2,10 +2,9 @@ import React, { useCallback, useEffect, useReducer, useRef, useState } from 'rea
 import {
   FLIP_SYMBOLS,
   type FlipAttemptState,
-  flipErrorMessage,
   flipFlashService,
-  formatDuration,
-} from '../../services/flipFlash.service';
+} from '../../../services/flipFlash.service';
+import { formatDuration, minigameErrorMessage } from '../../../services/minigame';
 
 /**
  * Bàn chơi Flip Flash. Server giữ đáp án: mỗi lần lật gửi 1 request, server trả hình của ô đó và tự xét
@@ -112,7 +111,7 @@ const FlipBoard: React.FC<Props> = ({ attempt, onChange }) => {
         } catch (err) {
           queue.current = [];
           b.queued.clear();
-          setError(flipErrorMessage(err, 'Không lật được thẻ, thử lại.'));
+          setError(minigameErrorMessage(err, 'Không lật được thẻ, thử lại.'));
           await resync();
         }
         rerender();
