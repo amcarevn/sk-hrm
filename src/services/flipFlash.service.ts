@@ -1,4 +1,5 @@
 import { managementApi } from '../utils/api';
+import { type MinigameSummary, formatDay, formatRange } from './minigame';
 
 /**
  * Minigame Flip Flash – Memory Challenge (HCNS SK 2026-11-26). Backend: hrm/flip_flash*.py (nhánh sk).
@@ -33,7 +34,28 @@ export interface FlipRound {
   player_count: number;
   winner: FlipEntry | null;
   leader: FlipEntry | null;
+  /** Người lấy được suất chung kết ở tuần này (chỉ khi tuần đã kết thúc). */
+  qualifiers?: FlipEntry[];
 }
+
+/** Luật của 1 đợt (backend hrm/flip_flash.py `Rules`). Luật 1: đợt T12/2026; luật 2: từ đợt sau (HCNS SK 2026-12-28). */
+export interface FlipRules {
+  version: number;
+  /** Số tuần xét suất chung kết (vòng 1..week_rounds); chung kết = vòng final_round. */
+  week_rounds: number;
+  final_round: number;
+  /** Số ngày của vòng chung kết (luật 1: 1 ngày Chủ nhật; luật 2: cả tuần 4). */
+  final_days: number;
+  /** Số suất chung kết mỗi tuần (người đã có suất nhường cho người kế tiếp). */
+  slots_per_week: number;
+  /** Có giải tuần (luật 1) hay chỉ vô địch có giải (luật 2). */
+  weekly_prize: boolean;
+}
+
+/** Luật 1 — dùng khi backend chưa trả `rules` (bản cũ). */
+export const RULES_V1: FlipRules = {
+  version: 1, week_rounds: 4, final_round: 5, final_days: 1, slots_per_week: 1, weekly_prize: true,
+};
 
 export interface FlipAttemptState {
   id: number;
@@ -60,6 +82,8 @@ export interface FlipAttemptState {
 export interface FlipConfig {
   week_rounds: number;
   final_round: number;
+  /** Luật áp cho đợt tạo mới. */
+  rules?: FlipRules;
   max_play_seconds: number;
   symbol_count: number;
   min_side: number;
@@ -80,6 +104,7 @@ export interface FlipOverview {
     rows: number;
     cols: number;
     status: PhaseStatus;
+    rules?: FlipRules;
     current_round: number | null;
     rounds: FlipRound[];
     finalists: FlipEntry[];
@@ -108,7 +133,10 @@ export interface LeaderboardRow extends FlipEntry {
   rank: number | null;
   status: AttemptStatus;
   is_winner: boolean;
+  /** Đã có suất chung kết (luật 1: đã thắng) ở tuần trước vòng này. */
   is_previous_winner: boolean;
+  /** Đang giữ suất chung kết của tuần này (tuần đang chạy = tạm tính). */
+  final_slot?: boolean;
   disqualified_reason?: string;
 }
 
@@ -132,18 +160,6 @@ export interface FlipSeason {
 }
 
 export type FlipSeasonInput = Pick<FlipSeason, 'name' | 'start_date' | 'rows' | 'cols' | 'note'>;
-
-/** Lỗi DRF: {detail} hoặc {field: [msg]} → 1 câu. */
-export const flipErrorMessage = (err: any, fallback: string): string => {
-  const data = err?.response?.data;
-  if (data?.detail) return data.detail;
-  if (data && typeof data === 'object') {
-    const first = Object.values(data)[0];
-    if (Array.isArray(first) && first.length) return String(first[0]);
-    if (typeof first === 'string') return first;
-  }
-  return err?.message || fallback;
-};
 
 export const flipFlashService = {
   async overview(seasonId?: number): Promise<FlipOverview> {
@@ -171,6 +187,20 @@ export const flipFlashService = {
     await managementApi.post(`${BASE}/reinstate/`, { attempt });
   },
 
+  /** Thẻ Flip Flash ở trang Minigame: đợt đang hiển thị + lượt của người xem (dựng từ overview, không cần API riêng). */
+  async summary(): Promise<MinigameSummary> {
+    const o = await flipFlashService.overview();
+    const s = o.season;
+    if (!s) return { status: 'none', detail: 'Chưa có đợt nào — HCNS sẽ thông báo khi mở đợt.' };
+    const current = s.rounds.find((r) => r.round_no === s.current_round);
+    let detail: string;
+    if (s.status === 'upcoming') detail = `Bắt đầu ${formatDay(s.start_date, true)}`;
+    else if (s.status === 'ended') detail = s.champion ? `Vô địch: ${s.champion.full_name}` : `Đã kết thúc ${formatDay(s.end_date, true)}`;
+    else detail = current ? `${current.label} · ${formatRange(current.start, current.end)}` : `${formatDay(s.start_date)} – ${formatDay(s.end_date, true)}`;
+    const badge = o.me?.attempt?.status === 'PLAYING' ? 'Bạn đang chơi dở' : o.me?.can_play ? 'Bạn còn lượt' : undefined;
+    return { status: s.status, title: s.name, detail, badge };
+  },
+
   async seasons(): Promise<FlipSeason[]> {
     const res = await managementApi.get(`${SEASONS}/`);
     return res.data;
@@ -194,28 +224,3 @@ export const FLIP_SYMBOLS = [
   '🦷', '🪥', '😁', '💎', '🌟', '🍀', '🍎', '🍋', '🍇', '🍓', '🍉', '🥑', '🌸', '🌻', '🌈', '🔥',
   '⚡', '❄️', '🎈', '🎁', '🎵', '⚽', '🏀', '🚀', '🐶', '🐱', '🐼', '🦊', '🐬', '🦋', '🐢', '🦄',
 ];
-
-/** 83456 ms → "01:23.45" */
-export const formatDuration = (ms: number | null | undefined): string => {
-  if (ms == null) return '—';
-  const total = Math.max(0, Math.floor(ms / 10));
-  const cs = total % 100;
-  const s = Math.floor(total / 100) % 60;
-  const m = Math.floor(total / 6000);
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
-};
-
-/** "2026-11-30" → "30/11" (kèm năm nếu withYear) */
-export const formatDay = (iso: string, withYear = false): string => {
-  const [y, m, d] = iso.split('-');
-  return withYear ? `${d}/${m}/${y}` : `${d}/${m}`;
-};
-
-const WEEKDAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-
-/** Khoảng ngày của 1 vòng: "23/11 – 28/11"; vòng 1 ngày (Chung kết) → "CN 29/11". */
-export const formatRange = (start: string, end: string, withYear = false): string => {
-  if (start !== end) return `${formatDay(start)} – ${formatDay(end, withYear)}`;
-  const [y, m, d] = start.split('-').map(Number);
-  return `${WEEKDAYS[new Date(y, m - 1, d).getDay()]} ${formatDay(start, withYear)}`;
-};

@@ -77,8 +77,8 @@ const TYPE_BADGE: Record<string, string> = {
   OTHER:        'bg-gray-100 text-gray-600',
 };
 
-type RecipientMode = 'all' | 'departments';
-type PositionMode = 'all' | 'positions';
+/** Người nhận: tất cả nhân viên, hoặc chọn phòng ban / vị trí (quan hệ HOẶC — HCNS SK 2026-12-28). */
+type RecipientMode = 'all' | 'custom';
 
 const EMPTY_FORM = {
   title: '',
@@ -88,11 +88,9 @@ const EMPTY_FORM = {
   effective_from: '',
   effective_to: '',
   is_active: 'true',
-  // Phòng ban nhận thông báo: mặc định tất cả phòng ban
+  // Người nhận: mặc định tất cả nhân viên. Chọn phòng ban / vị trí: thuộc phòng ban đã chọn HOẶC giữ vị trí đã chọn
   recipient_mode: 'all' as RecipientMode,
   department_ids: [] as string[],
-  // Vị trí nhận thông báo — quan hệ VÀ với phòng ban; mặc định tất cả vị trí
-  position_mode: 'all' as PositionMode,
   position_ids: [] as string[],
 };
 
@@ -130,14 +128,15 @@ const buildPositionOptions = (positions: Position[]): MultiSelectOption[] => {
     .map(p => ({ value: String(p.id), label: (count.get(p.title) || 0) > 1 ? `${p.title} (${p.code})` : p.title }));
 };
 
-/** Nơi nhận hiển thị trên thẻ / chi tiết thông báo: phòng ban VÀ vị trí. */
+/** Nơi nhận hiển thị trên thẻ / chi tiết thông báo: phòng ban HOẶC vị trí (khớp một trong hai là nhận). */
 const recipientText = (item: any) => {
-  if (item.apply_to_all) return 'Tất cả phòng ban';
+  if (item.apply_to_all) return 'Tất cả nhân viên';
   const departments: string[] = item.department_names || [];
   const positions: string[] = item.position_names || [];
   if (departments.length === 0 && positions.length === 0) return 'Phạm vi giới hạn';
-  const deptText = departments.length > 0 ? departments.join(', ') : 'Tất cả phòng ban';
-  return positions.length > 0 ? `${deptText} · Vị trí: ${positions.join(', ')}` : deptText;
+  const parts = departments.length > 0 ? [departments.join(', ')] : [];
+  if (positions.length > 0) parts.push(`Vị trí: ${positions.join(', ')}`);
+  return parts.join(' · ');
 };
 
 const formatDate = (d: string | null) => {
@@ -186,10 +185,9 @@ const AnnouncementList: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [departmentOptions, setDepartmentOptions] = useState<MultiSelectOption[]>([]);
   const [departmentsLoading, setDepartmentsLoading] = useState(false);
-  const [departmentError, setDepartmentError] = useState<string | null>(null);
   const [positionOptions, setPositionOptions] = useState<MultiSelectOption[]>([]);
   const [positionsLoading, setPositionsLoading] = useState(false);
-  const [positionError, setPositionError] = useState<string | null>(null);
+  const [recipientError, setRecipientError] = useState<string | null>(null);
 
   // ── Detail modal ──
   const [detailItem, setDetailItem] = useState<any | null>(null);
@@ -296,8 +294,7 @@ const AnnouncementList: React.FC = () => {
   const openCreate = () => {
     setEditingItem(null);
     setFormData({ ...EMPTY_FORM });
-    setDepartmentError(null);
-    setPositionError(null);
+    setRecipientError(null);
     setAttachmentFiles([]);
     setExistingAttachments([]);
     setRemovedAttachmentIds([]);
@@ -316,14 +313,12 @@ const AnnouncementList: React.FC = () => {
       effective_from: item.effective_from ? item.effective_from.slice(0, 10) : '',
       effective_to: item.effective_to ? item.effective_to.slice(0, 10) : '',
       is_active: item.is_active ? 'true' : 'false',
-      // Thông báo cũ chỉ gửi nhân viên đích danh (trang quản trị): giữ ô "Chọn phòng ban" để không thành gửi tất cả
-      recipient_mode: !item.apply_to_all && (deptIds.length > 0 || positionIds.length === 0) ? 'departments' : 'all',
+      // Thông báo cũ chỉ gửi nhân viên đích danh (trang quản trị): giữ "Chọn phòng ban / vị trí" để không thành gửi tất cả
+      recipient_mode: item.apply_to_all ? 'all' : 'custom',
       department_ids: deptIds,
-      position_mode: positionIds.length > 0 ? 'positions' : 'all',
       position_ids: positionIds,
     });
-    setDepartmentError(null);
-    setPositionError(null);
+    setRecipientError(null);
     setAttachmentFiles([]);
     setExistingAttachments(item.attachments || []);
     setRemovedAttachmentIds([]);
@@ -358,21 +353,14 @@ const AnnouncementList: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.title.trim() || !formData.content.trim() || !formData.effective_from) return;
-    const toDepartments = formData.recipient_mode === 'departments';
-    const toPositions = formData.position_mode === 'positions';
+    const custom = formData.recipient_mode === 'custom';
     // Thông báo cũ chỉ gửi nhân viên đích danh (đặt ở trang quản trị), chưa có phòng ban / vị trí → backend tự kiểm tra
     const legacyScope = !!editingItem && !editingItem.apply_to_all
       && !(editingItem.departments || []).length && !(editingItem.positions || []).length;
-    let invalid = false;
-    if (toDepartments && formData.department_ids.length === 0 && (toPositions || !legacyScope)) {
-      setDepartmentError('Chọn ít nhất 1 phòng ban nhận thông báo, hoặc chọn "Tất cả phòng ban".');
-      invalid = true;
+    if (custom && formData.department_ids.length === 0 && formData.position_ids.length === 0 && !legacyScope) {
+      setRecipientError('Chọn ít nhất 1 phòng ban hoặc 1 vị trí nhận thông báo, hoặc chọn "Tất cả nhân viên".');
+      return;
     }
-    if (toPositions && formData.position_ids.length === 0) {
-      setPositionError('Chọn ít nhất 1 vị trí nhận thông báo, hoặc chọn "Tất cả vị trí".');
-      invalid = true;
-    }
-    if (invalid) return;
     try {
       setSubmitting(true);
       const fd = new FormData();
@@ -383,10 +371,12 @@ const AnnouncementList: React.FC = () => {
       fd.append('effective_from', formData.effective_from);
       if (formData.effective_to) fd.append('effective_to', formData.effective_to);
       fd.append('is_active', formData.is_active);
-      // Phòng ban VÀ vị trí; form luôn gửi đủ phạm vi — ô nào để "Tất cả" thì không gửi (backend hiểu là bỏ chọn)
-      fd.append('apply_to_all', toDepartments || toPositions ? 'false' : 'true');
-      if (toDepartments) formData.department_ids.forEach(id => fd.append('departments', id));
-      if (toPositions) formData.position_ids.forEach(id => fd.append('positions', id));
+      // Phòng ban HOẶC vị trí; form luôn gửi đủ phạm vi — ô nào để trống thì không gửi (backend hiểu là bỏ chọn)
+      fd.append('apply_to_all', custom ? 'false' : 'true');
+      if (custom) {
+        formData.department_ids.forEach(id => fd.append('departments', id));
+        formData.position_ids.forEach(id => fd.append('positions', id));
+      }
       attachmentFiles.forEach(f => fd.append('attachments', f));
       removedAttachmentIds.forEach(id => fd.append('remove_attachment_ids', String(id)));
 
@@ -405,9 +395,8 @@ const AnnouncementList: React.FC = () => {
     } catch (err: any) {
       const data = err.response?.data;
       const deptMsg = Array.isArray(data?.departments) ? data.departments[0] : data?.departments;
-      if (deptMsg) setDepartmentError(String(deptMsg));
       const positionMsg = Array.isArray(data?.positions) ? data.positions[0] : data?.positions;
-      if (positionMsg) setPositionError(String(positionMsg));
+      if (deptMsg || positionMsg) setRecipientError(String(deptMsg || positionMsg));
       setFeedback({
         open: true, variant: 'error',
         title: 'Có lỗi xảy ra',
@@ -841,13 +830,13 @@ const AnnouncementList: React.FC = () => {
                     onChange={(v) => setFormData(p => ({ ...p, priority: v }))} />
                 </div>
 
-                {/* Recipients — phòng ban nhận thông báo */}
+                {/* Người nhận — tất cả, hoặc phòng ban HOẶC vị trí (HCNS SK 2026-12-28) */}
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">Phòng ban nhận thông báo</label>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">Người nhận thông báo</label>
                   <div className="grid grid-cols-2 gap-2">
                     {([
-                      { value: 'all', label: 'Tất cả phòng ban' },
-                      { value: 'departments', label: 'Chọn phòng ban' },
+                      { value: 'all', label: 'Tất cả nhân viên' },
+                      { value: 'custom', label: 'Chọn phòng ban / vị trí' },
                     ] as { value: RecipientMode; label: string }[]).map(opt => {
                       const active = formData.recipient_mode === opt.value;
                       return (
@@ -857,7 +846,7 @@ const AnnouncementList: React.FC = () => {
                           aria-pressed={active}
                           onClick={() => {
                             setFormData(p => ({ ...p, recipient_mode: opt.value }));
-                            setDepartmentError(null);
+                            setRecipientError(null);
                           }}
                           className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
                             active
@@ -870,83 +859,46 @@ const AnnouncementList: React.FC = () => {
                       );
                     })}
                   </div>
-                  {formData.recipient_mode === 'departments' && (
-                    <div className="mt-2">
-                      <MultiSelect
-                        options={departmentOptions}
-                        value={formData.department_ids}
-                        onChange={(values) => {
-                          setFormData(p => ({ ...p, department_ids: values }));
-                          if (values.length > 0) setDepartmentError(null);
-                        }}
-                        placeholder="Chọn phòng ban nhận thông báo..."
-                        searchPlaceholder="Tìm phòng ban..."
-                        loading={departmentsLoading}
-                        maxDisplayItems={4}
-                        className="w-full text-sm"
-                      />
-                      {departmentError ? (
-                        <p className="text-xs text-red-500 mt-1.5">{departmentError}</p>
-                      ) : (
-                        <p className="text-xs text-gray-400 mt-1.5">
-                          Chỉ nhân viên thuộc các phòng ban đã chọn (kể cả bộ phận trực thuộc) mới xem được thông báo.
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Recipients — vị trí nhận thông báo (VÀ với phòng ban) */}
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">Vị trí nhận thông báo</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {([
-                      { value: 'all', label: 'Tất cả vị trí' },
-                      { value: 'positions', label: 'Chọn vị trí' },
-                    ] as { value: PositionMode; label: string }[]).map(opt => {
-                      const active = formData.position_mode === opt.value;
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => {
-                            setFormData(p => ({ ...p, position_mode: opt.value }));
-                            setPositionError(null);
+                  {formData.recipient_mode === 'custom' && (
+                    <div className="mt-2 space-y-2">
+                      <div>
+                        <span className="block text-[11px] font-semibold text-gray-500 mb-1">Phòng ban</span>
+                        <MultiSelect
+                          options={departmentOptions}
+                          value={formData.department_ids}
+                          onChange={(values) => {
+                            setFormData(p => ({ ...p, department_ids: values }));
+                            if (values.length > 0) setRecipientError(null);
                           }}
-                          className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
-                            active
-                              ? 'border-primary-500 bg-primary-50 text-primary-700'
-                              : 'border-gray-200 bg-white text-gray-600 hover:border-primary-300'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {formData.position_mode === 'positions' && (
-                    <div className="mt-2">
-                      <MultiSelect
-                        options={positionOptions}
-                        value={formData.position_ids}
-                        onChange={(values) => {
-                          setFormData(p => ({ ...p, position_ids: values }));
-                          if (values.length > 0) setPositionError(null);
-                        }}
-                        placeholder="Chọn vị trí nhận thông báo..."
-                        searchPlaceholder="Tìm vị trí..."
-                        loading={positionsLoading}
-                        maxDisplayItems={4}
-                        className="w-full text-sm"
-                      />
-                      {positionError ? (
-                        <p className="text-xs text-red-500 mt-1.5">{positionError}</p>
+                          placeholder="Chọn phòng ban nhận thông báo..."
+                          searchPlaceholder="Tìm phòng ban..."
+                          loading={departmentsLoading}
+                          maxDisplayItems={4}
+                          className="w-full text-sm"
+                        />
+                      </div>
+                      <div>
+                        <span className="block text-[11px] font-semibold text-gray-500 mb-1">Vị trí</span>
+                        <MultiSelect
+                          options={positionOptions}
+                          value={formData.position_ids}
+                          onChange={(values) => {
+                            setFormData(p => ({ ...p, position_ids: values }));
+                            if (values.length > 0) setRecipientError(null);
+                          }}
+                          placeholder="Chọn vị trí nhận thông báo..."
+                          searchPlaceholder="Tìm vị trí..."
+                          loading={positionsLoading}
+                          maxDisplayItems={4}
+                          className="w-full text-sm"
+                        />
+                      </div>
+                      {recipientError ? (
+                        <p className="text-xs text-red-500">{recipientError}</p>
                       ) : (
-                        <p className="text-xs text-gray-400 mt-1.5">
-                          {formData.recipient_mode === 'departments'
-                            ? 'Chỉ nhân viên vừa thuộc phòng ban đã chọn vừa giữ một trong các vị trí đã chọn mới xem được thông báo.'
-                            : 'Chỉ nhân viên giữ một trong các vị trí đã chọn (ở mọi phòng ban) mới xem được thông báo.'}
+                        <p className="text-xs text-gray-400">
+                          Nhân viên thuộc một trong các phòng ban đã chọn (kể cả bộ phận trực thuộc) <b>hoặc</b> giữ một trong
+                          các vị trí đã chọn sẽ xem được thông báo. Có thể chỉ chọn phòng ban, hoặc chỉ chọn vị trí.
                         </p>
                       )}
                     </div>

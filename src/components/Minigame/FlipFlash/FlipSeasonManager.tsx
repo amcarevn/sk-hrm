@@ -5,10 +5,9 @@ import {
   type FlipConfig,
   type FlipSeason,
   type FlipSeasonInput,
-  flipErrorMessage,
   flipFlashService,
-  formatDay,
-} from '../../services/flipFlash.service';
+} from '../../../services/flipFlash.service';
+import { formatDay, minigameErrorMessage } from '../../../services/minigame';
 
 /** Admin / HCNS: tạo / sửa / xoá đợt Flip Flash. Mọi kiểm tra (thứ Hai, trùng lịch, số thẻ) do backend làm. */
 
@@ -22,7 +21,7 @@ const FlipSeasonManager: React.FC<{ config: FlipConfig | null; onClose: (changed
   const [changed, setChanged] = useState(false);
 
   const load = () => {
-    flipFlashService.seasons().then(setSeasons).catch((err) => setError(flipErrorMessage(err, 'Không tải được danh sách đợt')));
+    flipFlashService.seasons().then(setSeasons).catch((err) => setError(minigameErrorMessage(err, 'Không tải được danh sách đợt')));
   };
   useEffect(load, []);
 
@@ -36,7 +35,7 @@ const FlipSeasonManager: React.FC<{ config: FlipConfig | null; onClose: (changed
       setChanged(true);
       load();
     } catch (err) {
-      setError(flipErrorMessage(err, 'Không lưu được đợt'));
+      setError(minigameErrorMessage(err, 'Không lưu được đợt'));
     } finally {
       setBusy(false);
     }
@@ -63,7 +62,7 @@ const FlipSeasonManager: React.FC<{ config: FlipConfig | null; onClose: (changed
       setChanged(true);
       load();
     } catch (err) {
-      setError(flipErrorMessage(err, 'Không xoá được đợt'));
+      setError(minigameErrorMessage(err, 'Không xoá được đợt'));
     }
   };
 
@@ -81,7 +80,9 @@ const FlipSeasonManager: React.FC<{ config: FlipConfig | null; onClose: (changed
 
         <div className="p-5 space-y-4">
           <p className="text-xs text-gray-500">
-            Mỗi đợt 4 tuần tính từ ngày bắt đầu: Tuần 1–3 từ thứ Hai đến Chủ nhật, Tuần 4 từ thứ Hai đến thứ Bảy, và Vòng chung kết vào Chủ nhật của Tuần 4 cho những người thắng tuần.
+            {config?.rules && !config.rules.weekly_prize
+              ? `Mỗi đợt 4 tuần tính từ ngày bắt đầu: Tuần 1–${config.rules.week_rounds} (thứ Hai – Chủ nhật) là vòng loại, hết mỗi tuần ${config.rules.slots_per_week} người nhanh nhất chưa có suất vào chung kết; Tuần ${config.rules.final_round} (thứ Hai – Chủ nhật) là Vòng chung kết, người nhanh nhất là Vô địch.`
+              : 'Mỗi đợt 4 tuần tính từ ngày bắt đầu: Tuần 1–3 từ thứ Hai đến Chủ nhật, Tuần 4 từ thứ Hai đến thứ Bảy, và Vòng chung kết vào Chủ nhật của Tuần 4 cho những người thắng tuần.'}{' '}
             Không đổi được ngày bắt đầu / số thẻ khi đợt đã có người chơi. Xoá đợt đã có người chơi sẽ xoá luôn mọi kết quả.
           </p>
           {error && <p className="text-sm text-red-600">{error}</p>}

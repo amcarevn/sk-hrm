@@ -49,6 +49,8 @@ interface NavigationItem {
   employeePermission?: string;
   children?: NavigationItem[];
   hidden?: boolean;
+  /** Mục vẫn sáng khi đang ở trang con (href + '/...'), vd. Minigame → từng game. */
+  matchSubpaths?: boolean;
 }
 
 const navigationItems: NavigationItem[] = [
@@ -90,9 +92,11 @@ const navigationItems: NavigationItem[] = [
     roles: ['ADMIN', 'USER', 'CUSTOMER', 'STAFF', 'HR'],
   },
   {
-    name: 'Minigame Flip Flash',
-    href: '/dashboard/flip-flash',
+    // Trang chung các minigame (Flip Flash, ...) — mỗi game là 1 trang con /dashboard/minigame/<game>.
+    name: 'Minigame',
+    href: '/dashboard/minigame',
     icon: PuzzlePieceIcon,
+    matchSubpaths: true,
     roles: ['ADMIN', 'USER', 'CUSTOMER', 'STAFF', 'HR'],
   },
   {
@@ -592,7 +596,8 @@ export default function Sidebar({ onCollapseChange, mobileOpen: sidebarOpen, onM
       );
     }
 
-    const isActive = location.pathname === item.href;
+    const isActive = location.pathname === item.href
+      || (!!item.matchSubpaths && location.pathname.startsWith(`${item.href}/`));
     return (
       <Link
         key={item.name}

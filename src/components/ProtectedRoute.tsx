@@ -56,7 +56,7 @@ export default function ProtectedRoute({ children, allowedRoles }: ProtectedRout
         currentPath === '/dashboard/me' ||
         currentPath === '/dashboard/my-job' ||
         currentPath === '/dashboard/discipline-rules' ||
-        currentPath === '/dashboard/flip-flash' ||
+        currentPath === '/dashboard/minigame' || currentPath.startsWith('/dashboard/minigame/') ||
         (user?.yep_access && currentPath === '/dashboard/yep') ||
         (user?.department_data_access && currentPath === '/dashboard/department-data') ||
         (currentPath === '/dashboard/attendance' || currentPath === '/dashboard/attendance/view') ||
@@ -90,7 +90,7 @@ export default function ProtectedRoute({ children, allowedRoles }: ProtectedRout
         currentPath === '/dashboard/me' ||
         currentPath === '/dashboard/my-job' ||
         currentPath === '/dashboard/discipline-rules' ||
-        currentPath === '/dashboard/flip-flash' ||
+        currentPath === '/dashboard/minigame' || currentPath.startsWith('/dashboard/minigame/') ||
         (user?.yep_access && currentPath === '/dashboard/yep') ||
         (user?.department_data_access && currentPath === '/dashboard/department-data') ||
         currentPath === '/dashboard/attendance' ||

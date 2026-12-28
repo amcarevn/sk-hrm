@@ -49,7 +49,8 @@ import JobDescriptionList from './pages/JobDescriptionList';
 import JobDescriptionEdit from './pages/JobDescriptionEdit';
 import MyJob from './pages/MyJob';
 import DisciplineRules from './pages/DisciplineRules';
-import FlipFlash from './pages/FlipFlash';
+import MinigameHub from './pages/Minigame/MinigameHub';
+import MinigameGame from './pages/Minigame/MinigameGame';
 import Yep from './pages/Yep';
 import DepartmentData from './pages/DepartmentData';
 import EmployeeCreate from './pages/EmployeeCreate';
@@ -859,17 +860,30 @@ function App() {
               </ProtectedRoute>
             }
           />
-          {/* Minigame Flip Flash – Memory Challenge (HCNS SK 2026-11-26): mọi nhân sự chơi, HCNS quản lý đợt */}
+          {/* Minigame (HCNS SK 2026-12-28): trang chung + mỗi game 1 trang con (danh sách ở components/Minigame/games.ts).
+              Flip Flash – Memory Challenge (2026-11-26): mọi nhân sự chơi, HCNS quản lý đợt. */}
           <Route
-            path="/dashboard/flip-flash"
+            path="/dashboard/minigame"
             element={
               <ProtectedRoute>
                 <Layout>
-                  <FlipFlash />
+                  <MinigameHub />
                 </Layout>
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/dashboard/minigame/:slug"
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <MinigameGame />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
+          {/* Link cũ trước khi có trang Minigame chung */}
+          <Route path="/dashboard/flip-flash" element={<Navigate to="/dashboard/minigame/flip-flash" replace />} />
           {/* Kho dữ liệu phòng ban (HCNS SK phần 5): TP / Ban Giám đốc / Admin / HCNS */}
           <Route
             path="/dashboard/department-data"
