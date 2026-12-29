@@ -3639,7 +3639,10 @@ const AttendanceManagement: React.FC = () => {
                                   // không giới hạn 1 đơn/ngày như các loại đăng ký khác bên dưới. Không
                                   // áp dụng luật "ẩn nếu đã có đơn cùng loại được duyệt" cho riêng loại
                                   // này, nếu không đơn tăng ca thứ 2 trong ngày sẽ không tạo được nữa.
-                                  if (r.id === 'overtime') return true;
+                                  // Làm thêm giờ (Phụ tá / Sale cơ sở, overtime_as_extra_hours) cũng vậy: trưa + tối
+                                  // là 2 đơn — trước đây sót loại này nên duyệt đơn trưa xong thì mất nút làm đơn tối
+                                  // (SK 12/2026).
+                                  if (r.id === 'overtime' || r.id === 'extra_hours') return true;
 
                                   // 2. Ẩn nếu đã có đơn cùng loại được PHÊ DUYỆT
                                   const isAlreadyApproved = (selectedDayData?.registrations || []).some((reg: any) => {
