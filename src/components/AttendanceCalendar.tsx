@@ -1163,6 +1163,14 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
                     const type = (reg.event_type || '').toUpperCase();
                     const regType = (data.registration_type || type).toUpperCase();
                     const statusBadge = getStatusBadge(data.status);
+                    // BE ghi tên người TỪ CHỐI vào cả approved_by_name (taodon_views.reject,
+                    // registration_views.reject) → đơn bị từ chối phải hiện "Từ chối bởi",
+                    // không phải "Duyệt bởi" (case SK00354 30/12/2026).
+                    const isRejected = (data.status || '').toUpperCase() === 'REJECTED';
+                    const rejectedBy = isRejected
+                      ? (data.rejected_by_name || data.hr_rejected_by_name || data.direct_manager_rejected_by_name || data.approved_by_name)
+                      : null;
+                    const rejectReason = data.rejected_reason || (isRejected ? data.approval_note : null);
                     const cardCls = colorMap[info.color] || 'bg-gray-50 border-gray-200';
                     return (
                       <div key={i} className={`rounded-xl border px-4 py-3 ${cardCls}`}>
@@ -1211,7 +1219,11 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
                                 {data.reason?.toLowerCase().includes('checkpage') && ' (CheckPage)'}
                               </p>
                             )}
-                            {data.approved_by_name && (
+                            {isRejected ? (
+                              rejectedBy && (
+                                <p className="text-red-700"><span className="font-semibold">Từ chối bởi:</span> {rejectedBy}</p>
+                              )
+                            ) : data.approved_by_name && (
                               <p className="text-green-700"><span className="font-semibold">Duyệt bởi:</span> {data.approved_by_name}</p>
                             )}
                             {/* Người huỷ đơn — deleted_by_name do soft_cancel_request() (hrm/models.py)
@@ -1250,10 +1262,10 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
                                 <p className="text-blue-700 italic leading-relaxed">{data.note}</p>
                               </div>
                             )}
-                            {data.rejected_reason && (
+                            {rejectReason && (
                               <div className="bg-red-50/50 border border-red-100 rounded-md p-2 text-xs">
                                 <span className="font-semibold text-red-700 block mb-0.5">Lý do từ chối:</span>
-                                <p className="text-red-700 italic leading-relaxed">{data.rejected_reason}</p>
+                                <p className="text-red-700 italic leading-relaxed">{rejectReason}</p>
                               </div>
                             )}
                             {data.cancel_reason && (
