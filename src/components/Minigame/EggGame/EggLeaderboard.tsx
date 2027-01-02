@@ -15,7 +15,7 @@ const Row: React.FC<{ p: EggPlayer; me: boolean; full: boolean; onPick?: (p: Egg
       {p.rank != null && p.rank <= 3 ? MEDAL[p.rank - 1] : p.rank}{p.tied ? <span className="text-xs text-gray-400">=</span> : ''}
     </td>
     <td className="py-2 px-2 min-w-0">
-      <div className="text-sm font-semibold text-gray-900 truncate">{p.full_name}{me ? ' (bạn)' : ''} {p.golden ? '🏅' : ''}</div>
+      <div className="text-sm font-semibold text-gray-900 truncate">{p.full_name}{me ? ' (bạn)' : ''}</div>
       <div className="text-xs text-gray-500 truncate">{p.employee_code}{p.department ? ` · ${p.department}` : ''}</div>
     </td>
     <td className="py-2 px-2 text-center text-lg" title={p.level.name}>{p.level.emoji}</td>
@@ -55,7 +55,6 @@ const EggLeaderboard: React.FC<Props> = ({ seasonId, config, myCode, isManager, 
   const rows = board?.rows || [];
   const meInRows = rows.some((r) => r.employee_code === myCode);
   const top = board?.prizes?.top || [];
-  const golden = board?.prizes?.golden || [];
   const final = board?.status === 'finalized';
 
   return (
@@ -101,8 +100,8 @@ const EggLeaderboard: React.FC<Props> = ({ seasonId, config, myCode, isManager, 
         </div>
       )}
 
-      {(top.length > 0 || golden.length > 0) && (
-        <div className="grid gap-3 sm:grid-cols-2 pt-1">
+      {rows.length > 0 && board?.prizes && (
+        <div className="pt-1">
           <div className="rounded-xl bg-amber-50 border border-amber-100 p-3">
             <div className="text-xs font-bold text-amber-800 mb-1">🏆 Giải Top {config.prize_top} {final ? '' : '(tạm tính)'}</div>
             {top.length ? (
@@ -111,12 +110,6 @@ const EggLeaderboard: React.FC<Props> = ({ seasonId, config, myCode, isManager, 
               </ol>
             ) : <div className="text-xs text-gray-500">Chưa ai đủ điều kiện.</div>}
             {top.some((p) => p.tied) && <div className="mt-1 text-[11px] text-amber-700">Có người đồng hạng — HCNS bốc thăm công khai.</div>}
-          </div>
-          <div className="rounded-xl bg-yellow-50 border border-yellow-100 p-3">
-            <div className="text-xs font-bold text-yellow-800 mb-1">🏅 Trứng vàng ({golden.length})</div>
-            {golden.length ? (
-              <div className="text-sm text-gray-800">{golden.map((p) => p.full_name).join(', ')}</div>
-            ) : <div className="text-xs text-gray-500">Chưa có ai.</div>}
           </div>
         </div>
       )}
