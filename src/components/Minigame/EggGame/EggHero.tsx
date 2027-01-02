@@ -54,7 +54,6 @@ const EggHero: React.FC<{ player: EggPlayer; config: EggConfig; seasonActive: bo
           <div className={seasonActive ? 'egg-wobble' : ''}>
             {lv.level <= 2 ? <EggShape level={lv.level} /> : <span className="text-8xl leading-none select-none">{lv.emoji}</span>}
           </div>
-          {player.golden && <span className="absolute -top-1 right-2 text-3xl" title="Trứng vàng: chưa bỏ lỡ bữa nào">🏅</span>}
         </div>
 
         <div className="flex-1 w-full space-y-3">

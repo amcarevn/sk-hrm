@@ -27,7 +27,6 @@ export interface EggConfig {
   leaderboard_size: number;
   prize_top: number;
   prize_min_shift_days: number;
-  golden_min_shift_days: number;
   early_leave_is_hungry: boolean;
   forgot_punch_approved_is_hungry: boolean;
   outcomes: Record<EggOutcome, string>;
@@ -55,7 +54,6 @@ export interface EggPlayer {
   streak: number;
   best_streak: number;
   fed_days: number;
-  golden: boolean;
   // Chỉ có với chính mình / Admin / HCNS:
   hungry_days?: number;
   absent_days?: number;
@@ -122,7 +120,7 @@ export interface EggLeaderboard {
   total: number;
   rows: EggPlayer[];
   me: EggPlayer | null;
-  prizes: { top: EggPlayer[]; golden: EggPlayer[] } | null;
+  prizes: { top: EggPlayer[] } | null;
 }
 
 export interface EggOverride { date: string; outcome: EggOutcome; note: string; by: string | null; updated_at: string }

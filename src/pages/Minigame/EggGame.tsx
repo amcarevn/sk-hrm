@@ -40,8 +40,7 @@ const Rules: React.FC<{ config: EggConfig }> = ({ config: c }) => {
           <li>💔 <b>Trứng hỏng</b>: {c.broken_after} ngày có ca liên tiếp bị bỏ đói / nghỉ không phép → hạt về 0, ấp lại; vẫn chơi tiếp nhưng không xét giải Top.</li>
           <li>Xếp hạng theo hạt → nhiều ngày được ăn hơn → tổng phút đến sớm (tối đa {c.early_minutes_cap}'/ngày); vẫn bằng thì HCNS bốc thăm công khai.
             Bảng hiện top {c.leaderboard_size} và hạng của bạn.</li>
-          <li>🏆 Giải Top {c.prize_top}: cần ít nhất {c.prize_min_shift_days} ngày có ca và trứng không hỏng.
-            🏅 Trứng vàng: được ăn 100% ngày có ca, không dùng chăn (ít nhất {c.golden_min_shift_days} ngày có ca).</li>
+          <li>🏆 Giải duy nhất của mùa là Giải Top {c.prize_top}: cần ít nhất {c.prize_min_shift_days} ngày có ca và trứng không hỏng.</li>
           <li>Ca để xét là ca đã duyệt; đơn đổi ca tạo sau giờ vào ca không cứu được bữa ăn. Ngày có 2 ca chỉ xét ca chính.
             Nghỉ / làm online nửa ngày có duyệt: xét giờ của nửa ngày đi làm.</li>
           <li>Kết quả là tạm tính, cập nhật sau mỗi lần đồng bộ máy chấm công (đơn duyệt muộn tự được tính lại). Bảng xếp hạng chốt khi HCNS chốt công tháng.</li>
