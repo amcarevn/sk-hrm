@@ -1,5 +1,7 @@
 import type { ComponentType } from 'react';
+import EggGame from '../../pages/Minigame/EggGame';
 import FlipFlash from '../../pages/Minigame/FlipFlash';
+import { eggGameService } from '../../services/eggGame.service';
 import { flipFlashService } from '../../services/flipFlash.service';
 import type { MinigameSummary } from '../../services/minigame';
 
@@ -32,6 +34,14 @@ export const MINIGAMES: MinigameDef[] = [
     emoji: '🃏',
     Page: FlipFlash,
     loadSummary: () => flipFlashService.summary(),
+  },
+  {
+    slug: 'trung-oi-no-di',
+    name: 'Trứng ơi, nở đi!',
+    tagline: 'Đi làm đúng giờ để cho trứng ăn — giữ chuỗi, nuôi trứng qua 5 cấp, đua top cả tháng.',
+    emoji: '🥚',
+    Page: EggGame,
+    loadSummary: () => eggGameService.summary(),
   },
 ];
 
